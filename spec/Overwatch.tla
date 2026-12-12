@@ -144,6 +144,14 @@ process can change the workspace at any time without committing; OutsideEdit
 advances head the same way but marks nothing. An external head change moves both,
 invalidates the baseline and unread results, and starts the session's edits
 afresh. QuietElapses starts the next check; Tick advances its timeout clock.
+A change during a check does not restart that clock: the timeout counts from the
+start of the run that was waiting when the change came.
+A change can start no check, as an edit to a file the watch command does not read.
+Absorb ends the quiet period of such a change when a baseline exists and the
+latest result already equals the outcome at head.
+That guard is an assumption. An implementation sees only that no check started,
+and EveryEditIsChecked rests on the guard. It does not hold for a check that
+hangs without output and without CPU time: nothing shows that it started.
 *)
 Edit ==
     /\ turn = "running" /\ head < MaxEdits
@@ -166,16 +174,24 @@ HeadMoves ==
     /\ baseline' = NoBaseline /\ touched' = FALSE /\ own' = {}
     /\ quiet' = TRUE /\ pending' = <<>>
     /\ start' = IF busy THEN head + 1 ELSE start
-    /\ elapsed' = IF busy THEN 0 ELSE elapsed
+    /\ elapsed' = elapsed
     /\ UNCHANGED <<truth, busy, installed, produced, consumed, report, wasFailing, outbox,
                    told, flush, turn, toldThisTurn, promptQueued, knows, edited>>
 
 QuietElapses ==
     /\ quiet /\ installed
-    /\ quiet' = FALSE /\ busy' = TRUE /\ start' = head /\ elapsed' = 0
+    /\ quiet' = FALSE /\ busy' = TRUE /\ start' = head /\ elapsed' = IF busy THEN elapsed ELSE 0
     /\ UNCHANGED <<truth, head, based, installed, produced, consumed, pending,
                    report, baseline, wasFailing, outbox, told, flush, turn,
                    toldThisTurn, promptQueued, knows, edited, touched, own>>
+
+Absorb ==
+    /\ quiet /\ installed /\ ~busy /\ pending = <<>>
+    /\ baseline.known /\ report.known /\ report.failures = truth[head]
+    /\ quiet' = FALSE
+    /\ UNCHANGED <<truth, head, based, busy, start, installed, produced, consumed, pending,
+                   report, baseline, wasFailing, outbox, told, flush, turn,
+                   toldThisTurn, promptQueued, knows, elapsed, edited, touched, own>>
 
 Tick ==
     /\ busy /\ elapsed < Timeout /\ elapsed' = elapsed + 1
@@ -257,7 +273,7 @@ TurnCompletes ==
 Next chooses an enabled transition. Spec permits stuttering and requires
 weak fairness for the listed progress actions; this does not impose deadlines.
 *)
-Next == Edit \/ OutsideEdit \/ HeadMoves \/ QuietElapses \/ Tick \/ RunEnds \/ TimesOut
+Next == Edit \/ OutsideEdit \/ HeadMoves \/ QuietElapses \/ Absorb \/ Tick \/ RunEnds \/ TimesOut
         \/ ReadResults \/ Flush \/ TurnStarts \/ TurnCompletes
 
 Spec ==
@@ -288,7 +304,7 @@ BaselineNeverAbsorbsEdits ==
         /\ baseline.failures = truth[baseline.at] /\ baseline.at >= based
         /\ \A w \in own : w > baseline.at
 RunsEnd == busy ~> ~busy
-EveryEditIsChecked == <>[](report.known /\ report.at = head)
+EveryEditIsChecked == <>[](report.known /\ (report.at = head \/ report.failures = truth[head]))
 Regressions == truth[head] \ IF baseline.known THEN baseline.failures ELSE truth[based]
 WaitsForTurn == turn = "idle" /\ outbox.held /\ ~outbox.waking /\ Regressions \subseteq outbox.failures
 RegressionsReachAgent == <>[](Regressions \subseteq knows \/ TimedOut \in knows \/ WaitsForTurn)
