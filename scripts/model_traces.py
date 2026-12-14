@@ -35,6 +35,8 @@ CASES = [
     ('completion stays guarded without tool progress', [[], ['a']], 'Build Read Start Edit Quiet Build Read Complete Complete Flush'),
     ('outside change does not wake', [[], ['a']], 'Build Read Outside Quiet Build Read Flush'),
     ('outside change waits for the next turn', [[], ['a']], 'Build Read Outside Quiet Build Read Flush Start Flush'),
+    ('a change that starts no check leaves a green result', [[], []], 'Build Read Outside Absorb Flush'),
+    ('an edit that starts no check keeps a failing result', [['a'], ['a']], 'Build Read Start Edit Absorb Flush Complete'),
     ('outside change after a read edit does not wake', [[], [], ['a']], 'Build Read Start Edit Quiet Complete Build Read Flush Outside Quiet Build Read Flush'),
 ]
 
@@ -65,7 +67,7 @@ EXPLORE_DEPTH = 14
 MAX_EDITS = 2
 # A build of an older version than head is named for it, so a replay builds that version without re-deriving `from`.
 STALE_BUILDS = [f'Build@{version}' for version in range(MAX_EDITS)]
-EXPLORED_EVENTS = {'Start', 'Edit', 'Outside', 'Move', 'Quiet', 'Tick', 'Timeout', 'Build', *STALE_BUILDS, 'Read', 'Flush', 'Complete'}
+EXPLORED_EVENTS = {'Start', 'Edit', 'Outside', 'Move', 'Quiet', 'Absorb', 'Tick', 'Timeout', 'Build', *STALE_BUILDS, 'Read', 'Flush', 'Complete'}
 
 
 def tla_set(names: set[str]) -> str:
@@ -87,14 +89,15 @@ Events == EVENTS
 Truths == TRUTHS
 VARIABLES scenario, step, sent, wakes
 traceVars == <<vars, scenario, step, sent, wakes>>
-TraceInit == Init /\ scenario \in 1..Len(Events) /\ truth = Truths[scenario]
+TraceInit == Init /\ shows /\ scenario \in 1..Len(Events) /\ truth = Truths[scenario]
              /\ step = 0 /\ sent = 0 /\ wakes = 0
 Event == Events[scenario][step + 1]
 Action == CASE Event = "Start" -> TurnStarts
             [] Event = "Edit" -> Edit
             [] Event = "Outside" -> OutsideEdit
             [] Event = "Move" -> HeadMoves
-            [] Event = "Quiet" -> QuietElapses
+            [] Event = "Quiet" -> QuietElapses /\ shows'
+            [] Event = "Absorb" -> Absorb
             [] Event = "Build" -> RunEnds /\ pending'[Len(pending')].at = head
 STALE
             [] Event = "Tick" -> Tick
@@ -135,14 +138,15 @@ Step(e) == CASE e = "Start" -> TurnStarts
              [] e = "Edit" -> Edit
              [] e = "Outside" -> OutsideEdit
              [] e = "Move" -> HeadMoves
-             [] e = "Quiet" -> QuietElapses
+             [] e = "Quiet" -> QuietElapses /\ shows'
+             [] e = "Absorb" -> Absorb
              [] e = "Tick" -> Tick
              [] e = "Timeout" -> TimesOut
              [] e = "Read" -> ReadResults
              [] e = "Flush" -> Flush
              [] e = "Complete" -> TurnCompletes
-Named == {"Start", "Edit", "Outside", "Move", "Quiet", "Tick", "Timeout", "Read", "Flush", "Complete"}
-ExploreInit == Init /\ history = <<>>
+Named == {"Start", "Edit", "Outside", "Move", "Quiet", "Absorb", "Tick", "Timeout", "Read", "Flush", "Complete"}
+ExploreInit == Init /\ shows /\ history = <<>>
 ExploreNext == \/ \E e \in Named : Step(e) /\ history' = Append(history, e)
                \/ Built(head) /\ history' = Append(history, "Build")
                \/ \E v \in Versions : v < head /\ Built(v) /\ history' = Append(history, "Build@" \o ToString(v))
