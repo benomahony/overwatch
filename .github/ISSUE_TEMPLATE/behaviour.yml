@@ -8,21 +8,40 @@ body:
         Every behaviour overwatch has is a scenario in `tests/acceptance/catalog.py`, and the behaviour guide is generated from them. A proposal written the same way goes into the catalog as a proposed scenario, and becomes the test the change has to pass.
 
   - type: dropdown
+    id: capability
+    attributes:
+      label: Capability
+      description: The capability in the catalog the scenario delivers.
+      options:
+        - A failure blocks finishing, not fixing
+        - A stopped turn stays stopped until someone resumes it
+        - Only new failures count
+        - Passing checks release the gates
+        - Projects choose how strict the gate is
+        - The agent is told once, not repeatedly
+        - A new capability
+    validations:
+      required: true
+
+  - type: dropdown
     id: feature
     attributes:
       label: Feature
-      description: The catalog feature the scenario belongs to.
+      description: The catalog feature the scenario belongs to, within its capability.
       options:
         - Changed-code cleanup
-        - Claude interruption
-        - Claude multiple watchers
-        - Claude recovery and changed findings
-        - Claude retry limits
-        - Claude session lifecycle
-        - Failure gates
+        - Completion
         - Finding age
+        - Fresh corrections
+        - Interruption
         - Legacy debt
         - Modes and limits
+        - Multiple watchers
+        - Protected actions
+        - Release
+        - Repair stays open
+        - Retry limits
+        - Sessions
         - A new feature
     validations:
       required: true

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "https://github.com/benomahony/overwatch/blob/main"
 FORM = ROOT / ".github" / "ISSUE_TEMPLATE" / "behaviour.yml"
 NEW_FEATURE = "A new feature"
+NEW_CAPABILITY = "A new capability"
 sys.path.insert(0, str(ROOT / "tests"))
 
 catalog = importlib.import_module("acceptance.catalog")
@@ -72,45 +73,56 @@ def scenario_link(scenario: dsl.Scenario) -> str | None:
     return link
 
 
+def action_link(action: object) -> str:
+    """Links to the source of a step's action, unwrapping the partialmethod the steps are built from."""
+    method = getattr(action, "__partialmethod__", getattr(action, "_partialmethod", None))
+    method = method.func if method is not None else action
+    return source_link(Path(inspect.getsourcefile(method) or ""), inspect.getsourcelines(method)[1])
+
+
 def step_text(step: dsl.Step) -> str:
-    """The step's text, linked to the source of its action when it has one."""
+    """The step's text, linked to the source of its action on one integration, or followed by a link per
+    integration when several carry it out."""
     assert step.text.strip(), f"a {step.keyword} step has blank text; describe it in the catalog"
-    if step.action is None:
+    if not step.actions:
         return step.text
-    action = getattr(step.action, "__partialmethod__", getattr(step.action, "_partialmethod", None))
-    action = action.func if action is not None else step.action
-    path = Path(inspect.getsourcefile(action) or "")
-    text = f"[{step.text}]({source_link(path, inspect.getsourcelines(action)[1])})"
-    assert text.startswith(f"[{step.text}]("), f"{step.keyword} step renders as {text!r}, which loses its text"
+    links = {name: action_link(action) for name, action in step.actions.items()}
+    if len(links) == 1:
+        text = f"[{step.text}]({next(iter(links.values()))})"
+    else:
+        text = f"{step.text} ({', '.join(f'[{dsl.INTEGRATIONS[name]}]({link})' for name, link in links.items())})"
+    assert text.removeprefix("[").startswith(step.text), f"{step.keyword} step renders as {text!r}, which loses its text"
     return text
 
 
 def render_scenarios(scenarios: tuple[dsl.Scenario, ...]) -> str:
-    """Renders the behavior guide: verified scenarios, then proposed ones, each grouped by feature."""
+    """Renders the behavior guide: scenarios grouped by capability, then by feature, each tagged with the
+    integrations that carry it out."""
     assert scenarios, f"no scenarios to render ({len(scenarios)}); pass SCENARIOS from tests/acceptance/catalog.py"
     for scenario in scenarios:
         scenario.validate()
     lines = ["# How Overwatch behaves", "",
              "Generated from the executable scenarios in `tests/acceptance/catalog.py`.",
-             "Run `python3 scripts/scenarios.py` to verify the scenarios and regenerate this page.", ""]
-    for status, title in (("implemented", "Verified behavior"), ("proposed", "Proposed behavior (not implemented)")):
-        lines.extend([f"## {title}", ""])
-        selected = [scenario for scenario in scenarios if scenario.status == status]
+             "Run `python3 scripts/scenarios.py` to verify the scenarios and regenerate this page.",
+             "Each capability groups the features that deliver it, and each scenario is tagged with the agents it is verified on.", ""]
+    for capability in dict.fromkeys(scenario.capability for scenario in scenarios):
+        lines.extend([f"## {capability}", ""])
+        selected = [scenario for scenario in scenarios if scenario.capability == capability]
         for feature in dict.fromkeys(scenario.feature for scenario in selected):
             lines.extend([f"### {feature}", ""])
             for scenario in selected:
                 if scenario.feature != feature:
                     continue
-                lines.extend([f"#### {scenario.title}", "", f"Tags: {', '.join(scenario.tags)}."])
+                lines.extend([f"#### {scenario.title}", "", f"Tags: {', '.join((*scenario.integrations, *scenario.tags))}."])
                 link = scenario_link(scenario)
                 if link:
-                    lines.append(f"[{'View test' if status == 'implemented' else 'View proposal'}]({link})")
+                    lines.append(f"[{'View test' if scenario.status == 'implemented' else 'View proposal'}]({link})")
                 lines.append("")
                 lines.extend(f"- **{step.keyword}** {step_text(step)}." for step in scenario.steps)
                 lines.append("")
     guide = "\n".join(lines).rstrip() + "\n"
     missing = [scenario.title for scenario in scenarios if f"#### {scenario.title}\n" not in guide]
-    assert not missing, f"guide leaves out scenarios {missing}; check the feature grouping above"
+    assert not missing, f"guide leaves out scenarios {missing}; check the capability and feature grouping above"
     return guide
 
 
@@ -132,23 +144,25 @@ def publish_scenarios(scenarios: tuple[dsl.Scenario, ...], check: bool = False,
     assert document.read() == rendered, f"{document.target} differs from the rendered guide after a passing run; rerun python3 scripts/scenarios.py"
 
 
-def form_features(form: str) -> list[str]:
-    """The options of the Feature dropdown in the behaviour issue form's text, in the order the form lists them."""
-    assert "id: feature" in form, f"the behaviour form has no dropdown with id: feature; restore it in {FORM}"
-    block = form.split("id: feature", 1)[1].split("validations:", 1)[0]
+def form_options(form: str, field: str) -> list[str]:
+    """The options of the field dropdown in the behaviour issue form's text, in the order the form lists them."""
+    assert f"id: {field}" in form, f"the behaviour form has no dropdown with id: {field}; restore it in {FORM}"
+    block = form.split(f"id: {field}", 1)[1].split("validations:", 1)[0]
     options = [line.strip().removeprefix("- ") for line in block.splitlines() if line.strip().startswith("- ")]
-    assert options, f"the Feature dropdown in {FORM} lists no options; list the catalog's features"
+    assert options, f"the {field} dropdown in {FORM} lists no options; list the catalog's values"
     return options
 
 
 def check_form(scenarios: tuple[dsl.Scenario, ...], form: str) -> None:
-    """Raises PublishError unless the form's Feature dropdown lists every catalog feature, sorted, then NEW_FEATURE."""
+    """Raises PublishError unless the form's Capability and Feature dropdowns list every catalog capability and
+    feature, sorted, then NEW_CAPABILITY or NEW_FEATURE."""
     assert scenarios, f"no scenarios to check the form against ({len(scenarios)}); pass SCENARIOS from tests/acceptance/catalog.py"
-    expected = [*sorted({scenario.feature for scenario in scenarios}), NEW_FEATURE]
-    offered = form_features(form)
-    if offered != expected:
-        raise PublishError(f"{FORM} offers features {offered}, not the catalog's {expected}; make its Feature dropdown match")
-    assert offered[-1] == NEW_FEATURE, f"the Feature dropdown ends with {offered[-1]!r}; keep {NEW_FEATURE!r} last"
+    for field, new in (("capability", NEW_CAPABILITY), ("feature", NEW_FEATURE)):
+        expected = [*sorted({getattr(scenario, field) for scenario in scenarios}), new]
+        offered = form_options(form, field)
+        if offered != expected:
+            raise PublishError(f"{FORM} offers {field} options {offered}, not the catalog's {expected}; make its {field} dropdown match")
+        assert offered[-1] == new, f"the {field} dropdown ends with {offered[-1]!r}; keep {new!r} last"
 
 
 def main() -> int:

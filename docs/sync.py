@@ -13,6 +13,7 @@ import json
 import re
 import sys
 import unicodedata
+from itertools import takewhile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -116,18 +117,19 @@ def mark_step(line: str, phase: str | None) -> tuple[str, str | None]:
 
 
 def scenarios(body: list[str]) -> list[str]:
-    """The behavior guide with every heading starting a section, each scenario's marked verified or proposed, its
-    tags as chips, and each step's keyword marked with its phase, so the site can style and search them.
+    """The behavior guide with every heading starting a section, each scenario's marked proposed when it links to a
+    proposal and verified otherwise, its tags as chips, and each step's keyword marked with its phase, so the site
+    can style and search them.
 
     Each scenario heading starts a new Given, When, Then sequence. Raises SyncError, saying to regenerate the guide,
     when a step line, keyword order or tags line is malformed."""
     status, phase, marked = "verified", None, []
-    for line in body:
+    for index, line in enumerate(body):
         if line.startswith("### "):
             phase = None
+            card = takewhile(lambda text: not text.startswith("#"), body[index + 1:])
+            status = "proposed" if any(text.startswith("[View proposal](") for text in card) else "verified"
         line, phase = mark_step(line, phase)
-        if line.startswith("# "):
-            status = "proposed" if line.startswith("# [Proposed") else "verified"
         if line.startswith("#"):
             attrs = f".attrs('{status}')" if line.startswith("### ") else ""
             line = re.sub(r"\$heading\.id\('([^']*)'\)\)$", rf"$section.id('\1'){attrs})", line)
@@ -300,8 +302,7 @@ def main(pages: dict[str, tuple[str, str, str, str, str | None]], repo: Path, wr
     except OSError as error:
         raise SyncError(f"could not read {error.filename}: {error.strerror}; run from a full checkout") from error
     rows = json.loads((repo / "tests/fixtures/integration-contract.json").read_text())
-    boundary = guide.index("## Proposed behavior (not implemented)")
-    sources = {"behavior.smd": guide[:boundary] + render_contracts(rows) + guide[boundary:],
+    sources = {"behavior.smd": guide + [""] + render_contracts(rows),
                "model.smd": guide_of_spec + model_downloads(repo / "spec")}
     rendered = render_pages(pages, readme, sources, {"model.smd": model_modules(repo)})
     content = docs / "content"

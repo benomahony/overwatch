@@ -16,10 +16,10 @@ assert str(paths.ROOT / "scripts") in sys.path, f"{paths.ROOT / 'scripts'} is no
 
 def sample_scenario() -> Scenario:
     """A minimal implemented scenario whose three steps do nothing, for tests about the catalog machinery itself."""
-    scenario = (Scenario("Sample behavior", "Documentation")
-                .given("A fixture is ready", lambda world: None)
-                .when("The operation runs", lambda world: None)
-                .then("The expected result holds", lambda world: None))
+    scenario = (Scenario("Sample behavior", "Writing", "Documentation")
+                .given("A fixture is ready", codex=lambda world: None)
+                .when("The operation runs", codex=lambda world: None)
+                .then("The expected result holds", codex=lambda world: None))
     keywords = [step.keyword for step in scenario.steps]
     assert keywords == ["Given", "When", "Then"], f"sample scenario has steps {keywords}; keep one Given, When and Then"
     assert scenario.status == "implemented", f"sample scenario is {scenario.status!r}; tests rely on it running"
@@ -36,44 +36,44 @@ class ScenarioContractTests(unittest.TestCase):
         assert self.document.read() == "", f"fresh behavior document already holds {self.document.read()!r}; tests need it empty"
 
     def test_implemented_steps_require_executable_bindings(self) -> None:
-        scenario = Scenario("Unbound behavior", "Documentation").given("Setup").when("Action").then("Outcome")
+        scenario = Scenario("Unbound behavior", "Writing", "Documentation").given("Setup").when("Action").then("Outcome")
         with self.assertRaisesRegex(ValueError, "executable action"):
             scenario.validate()
 
     def test_assertions_cannot_precede_the_action(self) -> None:
-        scenario = Scenario("Out of order", "Documentation", status="proposed").given("Setup").then("Outcome").when("Action")
+        scenario = Scenario("Out of order", "Writing", "Documentation", status="proposed").given("Setup").then("Outcome").when("Action")
         with self.assertRaisesRegex(ValueError, "out of order"):
             scenario.validate()
 
     def test_failed_steps_abort_the_remaining_scenario(self) -> None:
         visited = []
-        scenario = (Scenario("Failing action", "Documentation")
-                    .given("Setup is complete", lambda world: visited.append("setup"))
-                    .when("The action fails", lambda world: self.assertEqual(visited, []))
-                    .then("This must not execute", lambda world: visited.append("assertion")))
+        scenario = (Scenario("Failing action", "Writing", "Documentation")
+                    .given("Setup is complete", codex=lambda world: visited.append("setup"))
+                    .when("The action fails", codex=lambda world: self.assertEqual(visited, []))
+                    .then("This must not execute", codex=lambda world: visited.append("assertion")))
         with self.assertRaisesRegex(AssertionError, "When The action fails"):
-            scenario.execute(None)
+            scenario.execute(None, "codex")
         self.assertEqual(visited, ["setup"])
 
     def test_proposals_are_not_tests_or_verified_documentation(self) -> None:
-        proposal = Scenario("Future behavior", "Planned", status="proposed").given("Setup").when("Action").then("Outcome")
+        proposal = Scenario("Future behavior", "Writing", "Planned", status="proposed").given("Setup").when("Action").then("Outcome")
         self.assertEqual(scenario_suite((proposal,)).countTestCases(), 0)
         rendered = scenarios.render_scenarios((sample_scenario(), proposal))
-        verified, proposed = rendered.split("## Proposed behavior (not implemented)")
-        self.assertNotIn("Future behavior", verified)
-        self.assertIn("Future behavior", proposed)
+        verified, proposed = rendered.split("#### Future behavior")
+        self.assertIn("Tags: codex.", verified)
+        self.assertNotIn("View test", proposed)
         with self.assertRaisesRegex(ValueError, "cannot be executed"):
-            proposal.execute(None)
+            proposal.execute(None, "codex")
 
     def test_duplicate_titles_cannot_hide_a_scenario(self) -> None:
         with self.assertRaisesRegex(ValueError, "unique"):
             scenario_suite((sample_scenario(), sample_scenario()))
 
     def test_failing_scenarios_do_not_overwrite_published_docs(self) -> None:
-        scenario = (Scenario("Broken behavior", "Documentation")
-                    .given("Setup is complete", lambda world: world.fail("deliberate failure"))
-                    .when("The action runs", lambda world: None)
-                    .then("An outcome is checked", lambda world: None))
+        scenario = (Scenario("Broken behavior", "Writing", "Documentation")
+                    .given("Setup is complete", codex=lambda world: world.fail("deliberate failure"))
+                    .when("The action runs", codex=lambda world: None)
+                    .then("An outcome is checked", codex=lambda world: None))
         self.document.write("previously verified documentation\n")
         with contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaisesRegex(scenarios.PublishError, "scenarios failed"):
@@ -91,11 +91,30 @@ class ScenarioContractTests(unittest.TestCase):
             scenarios.publish_scenarios((scenario,), check=True, document=self.document)
         self.assertEqual(self.document.read(), scenarios.render_scenarios((scenario,)))
 
-    def test_the_behaviour_form_must_offer_every_catalog_feature(self) -> None:
-        form = "  - type: dropdown\n    id: feature\n    attributes:\n      options:\n        - {}\n        - A new feature\n    validations:\n"
-        scenarios.check_form((sample_scenario(),), form.format("Documentation"))
-        with self.assertRaisesRegex(scenarios.PublishError, "Feature dropdown"):
-            scenarios.check_form((sample_scenario(),), form.format("Docs"))
+    def test_scenarios_run_on_each_integration_that_carries_out_every_step(self) -> None:
+        both = (Scenario("Shared behavior", "Writing", "Documentation")
+                .given("Setup", codex=lambda world: None, claude=lambda world: None)
+                .when("Action", codex=lambda world: None, claude=lambda world: None)
+                .then("Outcome", codex=lambda world: None, claude=lambda world: None))
+        self.assertEqual(both.integrations, ("claude", "codex"))
+        self.assertEqual(scenario_suite((both,)).countTestCases(), 2)
+        partial = (Scenario("Partial behavior", "Writing", "Documentation")
+                   .given("Setup", codex=lambda world: None, claude=lambda world: None)
+                   .when("Action", codex=lambda world: None)
+                   .then("Outcome", codex=lambda world: None))
+        with self.assertRaisesRegex(ValueError, "only some steps"):
+            partial.validate()
+        with self.assertRaisesRegex(ValueError, "has no steps for claude"):
+            sample_scenario().execute(None, "claude")
+
+    def test_the_behaviour_form_must_offer_every_catalog_capability_and_feature(self) -> None:
+        dropdown = "  - type: dropdown\n    id: {}\n    attributes:\n      options:\n        - {}\n        - {}\n    validations:\n"
+        form = dropdown.format("capability", "{0}", scenarios.NEW_CAPABILITY) + dropdown.format("feature", "{1}", scenarios.NEW_FEATURE)
+        scenarios.check_form((sample_scenario(),), form.format("Writing", "Documentation"))
+        with self.assertRaisesRegex(scenarios.PublishError, "feature dropdown"):
+            scenarios.check_form((sample_scenario(),), form.format("Writing", "Docs"))
+        with self.assertRaisesRegex(scenarios.PublishError, "capability dropdown"):
+            scenarios.check_form((sample_scenario(),), form.format("Write", "Documentation"))
 
 
 if __name__ == "__main__":
