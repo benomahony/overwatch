@@ -181,6 +181,25 @@ class CodexHookTests(CodexHook):
         self.assertEqual(stopped, {})
         self.assertEqual(read(count), "3")
 
+    def test_a_followed_read_leaves_a_suite_it_did_not_run_to_be_rerun(self) -> None:
+        result, count = self.configure()
+        write(result, "RESULT: PASS")
+        self.send_hook("SessionStart", source="startup")
+        write(result, "RESULT: FAIL", "RESULT: PASS")
+        self.send_hook("PostToolUse")
+
+        # The repair lands, and a watcher the daemon runs publishes before the next hook: the follower carries the
+        # suite's failing report over, so it must not mark the repaired workspace as checked.
+        write(result, "RESULT: PASS", "RESULT: FAIL")
+        repository = engine.repository_of(self.cwd.resolve())
+        assert repository is not None, f"{self.cwd} is a git repository; setUp runs git init"
+        event = engine.Event("PostToolUse", "session-1", str(self.cwd), "", {})
+        engine.followed_output(event, Path(client.data_root(str(self.data))), [], repository)
+
+        recovered, _ = self.send_hook("PostToolUse", tool_name="apply_patch")
+        self.assertEqual(read(count), "3")
+        self.assertIn("green again", recovered.get("hookSpecificOutput", {}).get("additionalContext", ""))
+
     def test_watch_command_stops_after_its_first_report(self) -> None:
         result, count = self.configure(watch=True)
         write(result, "RESULT: PASS")

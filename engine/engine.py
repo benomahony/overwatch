@@ -291,6 +291,9 @@ def checked_state(session: Session, cwd: Path, checking: Checking = Checking()) 
     should_run = followed is None and old.fingerprint != before
     reports = (merged_reports(followed, old.reports) if followed is not None else
                run_persistent_checks(cwd, find_watchers(cwd), session.state.parent, settled) if should_run else old.reports)
+    # A follower runs only the daemon's watchers and carries the last report of each other check over. Those checks
+    # have not seen this workspace, so it keeps the fingerprint they last ran on and the next hook still reruns them.
+    carried = followed is not None and len(reports) > len(followed)
     # Read once the checks have run, as the session may have started editing while they did. Every read clears
     # edited, as in the model's ReadResults, so the marker goes once read.
     marker = touched_path(session.state)
@@ -302,12 +305,13 @@ def checked_state(session: Session, cwd: Path, checking: Checking = Checking()) 
     current = replace(
         report_state(reports, replace(old, touched=touched)),
         inherited=gate.inherited,
-        fingerprint=before,
+        fingerprint=old.fingerprint if carried else before,
         head=head,
         environment=(*told, *(report.environment for report in environment if report.environment)),
     )
     assert current.environment[:len(told)] == told, f"environment {current.environment} forgot what the agent was told; keep {told} first"
     assert should_run or followed is not None or current.reports == old.reports, f"unchanged workspace {cwd} got new reports; reuse the saved ones"
+    assert not carried or current.fingerprint == old.fingerprint, f"a follower marked {cwd} checked for checks it carried over; keep their fingerprint"
     return Read(old, current, edited)
 
 
