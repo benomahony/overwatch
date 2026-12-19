@@ -292,7 +292,8 @@ def checked_state(session: Session, cwd: Path, checking: Checking = Checking()) 
     reports = (merged_reports(followed, old.reports) if followed is not None else
                run_persistent_checks(cwd, find_watchers(cwd), session.state.parent, settled) if should_run else old.reports)
     # A follower runs only the daemon's watchers and carries the last report of each other check over. Those checks
-    # have not seen this workspace, so it keeps the fingerprint they last ran on and the next hook still reruns them.
+    # have not seen this workspace, so it keeps the fingerprint they last ran on and the next hook still reruns them,
+    # as spec/Follower.tla's Follow keeps the saved version.
     carried = followed is not None and len(reports) > len(followed)
     # Read once the checks have run, as the session may have started editing while they did. Every read clears
     # edited, as in the model's ReadResults, so the marker goes once read.

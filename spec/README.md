@@ -3,13 +3,13 @@
 The specification covers Claude Code, Codex, OpenCode 1, OpenCode 2, Pi, and Neovim.
 Their different host capabilities are explicit contracts, not exceptions in a shared test adapter.
 
-The package reading order is declared once in `modules.json`: shared failure policy, result state machine, host contract, then the lifecycle instance.
+The package reading order is declared once in `modules.json`: shared failure policy, result state machine, follower, host contract, then the lifecycle instance.
 Documentation and typesetting use that order.
 Section headings and explanations live in ordinary TLA+ comments in the modules; the typeset modules on the Spec page carry those comments with every definition, without a parallel guide.
 
 There are two layers:
 
-- `Overwatch.tla` models workspace versions, inherited baselines, runs, buffered results, and notification ordering. A read consumes the newest completed result, preserves unfinished output, and never makes the agent's edits inherited debt.
+- `Overwatch.tla` models workspace versions, inherited baselines, runs, buffered results, and notification ordering. A read consumes the newest completed result, preserves unfinished output, and never makes the agent's edits inherited debt. `Follower.tla` completes the result layer for the daemon's follower: checks the daemon runs and suites only hooks run share the one version a session saves as checked, and a follower's read carries a suite's report over without saving the workspace's version for it, so the next hook read still reruns the suite.
 - `IntegrationContract.tla` models requests and responses, check contention, selected checks, inherited-finding policy, report delivery, completion feedback, shutdown, and restart. `IntegrationLifecycle.cfg` checks another bounded instance of this same contract with a restart. Both layers use `FailurePolicy.tla`; they do not maintain independent definitions of a regression.
 
 Failure atoms represent what a runner exposes: named identities or count slots for summary-only checkers.
@@ -45,6 +45,7 @@ The snapshots and counters in a replay are observed through the host's actual ca
 ## Checked properties and assumptions
 
 The result layer checks result ordering, correspondence to a checked version, baseline isolation, eventual check completion, and eventual reporting of regressions.
+It also checks that the version a session saves as checked is always one its suites ran on, and that a suite runs on every edit however the follower's reads and the hooks' reads interleave.
 
 The interface layer checks that inspection and repair responses are enabled while a check is held, that those responses are allowed, that host capabilities determine completion feedback, that editor paths never invent agent gates, that pending context is current, that a failure counts as told only once the model has received it, that queued corrections are deduplicated, and that closed sessions stay silent.
 It also checks response and delivery liveness.

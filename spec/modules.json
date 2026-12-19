@@ -1,6 +1,7 @@
 [
   "FailurePolicy",
   "Overwatch",
+  "Follower",
   "IntegrationContract",
   "IntegrationLifecycle"
 ]
