@@ -32,7 +32,7 @@ VARIABLES
     truth, head, based, busy, start, quiet, installed,
     produced, consumed, pending, report, baseline, wasFailing,
     outbox, told, flush, turn, toldThisTurn, promptQueued, knows, elapsed, edited,
-    touched, own
+    touched, own, shows
 
 (* Section: Owners
 
@@ -45,7 +45,7 @@ fields are these variables, of the types TypeOK gives them.
 *)
 WorldState == <<truth, head, based>>
 GhostState == <<own>>
-WatcherState == <<busy, start, quiet, installed, produced, pending, elapsed>>
+WatcherState == <<busy, start, quiet, installed, produced, pending, elapsed, shows>>
 SessionState == <<consumed, report, baseline, wasFailing, told, edited, touched>>
 HostState == <<outbox, flush, turn, toldThisTurn, promptQueued, knows>>
 
@@ -78,6 +78,7 @@ TypeOK ==
     /\ knows \in Outcomes /\ elapsed \in 0..Timeout
     /\ edited \in BOOLEAN
     /\ touched \in BOOLEAN /\ own \subseteq Versions
+    /\ shows \in BOOLEAN
 
 (* Section: Failure gating
 
@@ -104,7 +105,7 @@ Init ==
     /\ outbox = NoMessage /\ told = NotTold /\ flush = FALSE
     /\ turn = "idle" /\ toldThisTurn = FALSE /\ promptQueued = FALSE
     /\ knows = {} /\ elapsed = 0 /\ edited = FALSE
-    /\ touched = FALSE /\ own = {}
+    /\ touched = FALSE /\ own = {} /\ shows \in BOOLEAN
 
 (* Section: Result delivery and baseline isolation
 
@@ -114,9 +115,10 @@ The first result is the baseline unless the session has edited since the
 commit, as another process's changes are inherited like the commit itself; after
 a session edit the baseline is empty, so no failure the edit may hold is absorbed.
 A recovery can cancel a failure message that has not yet been delivered.
+A later result with the same failures changes nothing, so a held message keeps its wakeup.
 *)
 Queue(signature, message) ==
-    IF told = signature /\ ~outbox.held
+    IF told = signature
     THEN UNCHANGED <<outbox, told, flush>>
     ELSE /\ told' = signature /\ outbox' = message /\ flush' = TRUE
 
@@ -144,6 +146,18 @@ process can change the workspace at any time without committing; OutsideEdit
 advances head the same way but marks nothing. An external head change moves both,
 invalidates the baseline and unread results, and starts the session's edits
 afresh. QuietElapses starts the next check; Tick advances its timeout clock.
+A change during a check does not restart that clock: the timeout counts from the
+start of the run that was waiting when the change came.
+A change can start no check, as an edit to a file the watch command does not read.
+Absorb ends the quiet period of such a change when a baseline exists and the
+latest result already equals the outcome at head.
+That guard is an assumption. An implementation sees only that no check started,
+and EveryEditIsChecked rests on the guard.
+A started check shows work or it does not. Work is output or CPU time in the
+watch command's processes; shows records which, chosen when the check starts.
+Only a check that shows work has a clock: Tick and TimesOut apply to it alone.
+A check that shows no work looks like a change that started no check, so the
+watcher cannot time it. It ends only by RunEnds.
 *)
 Edit ==
     /\ turn = "running" /\ head < MaxEdits
@@ -151,14 +165,14 @@ Edit ==
     /\ touched' = TRUE /\ own' = own \cup {head + 1}
     /\ UNCHANGED <<truth, based, busy, start, installed, produced, consumed, pending,
                    report, baseline, wasFailing, outbox, told, flush, turn,
-                   toldThisTurn, promptQueued, knows, elapsed>>
+                   toldThisTurn, promptQueued, knows, elapsed, shows>>
 
 OutsideEdit ==
     /\ head < MaxEdits
     /\ head' = head + 1 /\ quiet' = TRUE
     /\ UNCHANGED <<truth, based, busy, start, installed, produced, consumed, pending,
                    report, baseline, wasFailing, outbox, told, flush, turn,
-                   toldThisTurn, promptQueued, knows, elapsed, edited, touched, own>>
+                   toldThisTurn, promptQueued, knows, elapsed, edited, touched, own, shows>>
 
 HeadMoves ==
     /\ head < MaxEdits
@@ -166,23 +180,32 @@ HeadMoves ==
     /\ baseline' = NoBaseline /\ touched' = FALSE /\ own' = {}
     /\ quiet' = TRUE /\ pending' = <<>>
     /\ start' = IF busy THEN head + 1 ELSE start
-    /\ elapsed' = IF busy THEN 0 ELSE elapsed
+    /\ elapsed' = elapsed
     /\ UNCHANGED <<truth, busy, installed, produced, consumed, report, wasFailing, outbox,
-                   told, flush, turn, toldThisTurn, promptQueued, knows, edited>>
+                   told, flush, turn, toldThisTurn, promptQueued, knows, edited, shows>>
 
 QuietElapses ==
     /\ quiet /\ installed
-    /\ quiet' = FALSE /\ busy' = TRUE /\ start' = head /\ elapsed' = 0
+    /\ quiet' = FALSE /\ busy' = TRUE /\ start' = head /\ elapsed' = IF busy THEN elapsed ELSE 0
+    /\ shows' \in IF busy THEN {shows} ELSE BOOLEAN
     /\ UNCHANGED <<truth, head, based, installed, produced, consumed, pending,
                    report, baseline, wasFailing, outbox, told, flush, turn,
                    toldThisTurn, promptQueued, knows, edited, touched, own>>
 
+Absorb ==
+    /\ quiet /\ installed /\ ~busy /\ pending = <<>>
+    /\ baseline.known /\ report.known /\ report.failures = truth[head]
+    /\ quiet' = FALSE
+    /\ UNCHANGED <<truth, head, based, busy, start, installed, produced, consumed, pending,
+                   report, baseline, wasFailing, outbox, told, flush, turn,
+                   toldThisTurn, promptQueued, knows, elapsed, edited, touched, own, shows>>
+
 Tick ==
-    /\ busy /\ elapsed < Timeout /\ elapsed' = elapsed + 1
+    /\ busy /\ shows /\ elapsed < Timeout /\ elapsed' = elapsed + 1
     /\ UNCHANGED <<truth, head, based, busy, start, quiet, installed, produced,
                    consumed, pending, report, baseline, wasFailing, outbox,
                    told, flush, turn, toldThisTurn, promptQueued, knows, edited,
-                   touched, own>>
+                   touched, own, shows>>
 
 (* Completion appends a result; it does not deliver it. Partial output is a
    stuttering step at this abstraction: only a complete build enters pending. *)
@@ -195,13 +218,14 @@ A later incomplete build does not replace an earlier complete result.
 Buffer(v, f) ==
     /\ produced' = produced + 1
     /\ pending' = Append(pending, [id |-> produced + 1, at |-> v, failures |-> f])
-    /\ busy' = FALSE /\ installed' = TRUE
+    /\ busy' = FALSE /\ installed' = TRUE /\ shows' = FALSE
     /\ UNCHANGED <<truth, head, based, start, quiet, consumed, report, baseline,
                    wasFailing, outbox, told, flush, turn, toldThisTurn, promptQueued, knows, elapsed, edited,
                    touched, own>>
 
 RunEnds == busy /\ \E v \in start..head : Buffer(v, truth[v])
-TimesOut == busy /\ elapsed = Timeout /\ Buffer(start, {TimedOut})
+TimesOut == busy /\ shows /\ elapsed = Timeout /\ Buffer(start, {TimedOut})
+SilentRunEnds == busy /\ ~shows /\ RunEnds
 
 ReadResults ==
     /\ pending # <<>>
@@ -209,7 +233,7 @@ ReadResults ==
        IN Deliver(latest.at, latest.id, latest.failures)
     /\ consumed' = produced /\ pending' = <<>> /\ edited' = FALSE
     /\ UNCHANGED <<truth, head, based, busy, start, quiet, installed, produced,
-                   turn, toldThisTurn, promptQueued, knows, elapsed, touched, own>>
+                   turn, toldThisTurn, promptQueued, knows, elapsed, touched, own, shows>>
 
 (* Section: Notification delivery and turn completion
 
@@ -231,14 +255,14 @@ Flush ==
          ELSE UNCHANGED <<outbox, knows, toldThisTurn, promptQueued>>
     /\ UNCHANGED <<truth, head, based, busy, start, quiet, installed, produced, consumed,
                    pending, report, baseline, wasFailing, told, turn, elapsed, edited,
-                   touched, own>>
+                   touched, own, shows>>
 
 TurnStarts ==
     /\ turn = "idle" /\ turn' = "running"
     /\ toldThisTurn' = promptQueued /\ promptQueued' = FALSE /\ flush' = TRUE
     /\ UNCHANGED <<truth, head, based, busy, start, quiet, installed, produced, consumed,
                    pending, report, baseline, wasFailing, outbox, told, knows, elapsed, edited,
-                   touched, own>>
+                   touched, own, shows>>
 
 WokenTurnStarts == promptQueued /\ TurnStarts
 
@@ -250,19 +274,24 @@ TurnCompletes ==
          ELSE /\ turn' = "idle" /\ flush' = TRUE /\ UNCHANGED <<toldThisTurn, promptQueued, knows>>
     /\ UNCHANGED <<truth, head, based, busy, start, quiet, installed, produced, consumed,
                    pending, report, baseline, wasFailing, outbox, told, elapsed, edited,
-                   touched, own>>
+                   touched, own, shows>>
 
 (* Section: Allowed executions and fairness
+
+Assumption on silent checks: a silent check ends on its own; the watcher cannot
+time it. WF_vars(SilentRunEnds) states this. It is not a guarantee the watcher
+gives, so RunsEnd, EveryEditIsChecked and RegressionsReachAgent hold only under it.
+A silent check that never ends is outside the checked executions.
 
 Next chooses an enabled transition. Spec permits stuttering and requires
 weak fairness for the listed progress actions; this does not impose deadlines.
 *)
-Next == Edit \/ OutsideEdit \/ HeadMoves \/ QuietElapses \/ Tick \/ RunEnds \/ TimesOut
+Next == Edit \/ OutsideEdit \/ HeadMoves \/ QuietElapses \/ Absorb \/ Tick \/ RunEnds \/ TimesOut
         \/ ReadResults \/ Flush \/ TurnStarts \/ TurnCompletes
 
 Spec ==
     /\ Init /\ [][Next]_vars
-    /\ WF_vars(QuietElapses) /\ WF_vars(Tick) /\ WF_vars(TimesOut)
+    /\ WF_vars(QuietElapses) /\ WF_vars(Tick) /\ WF_vars(TimesOut) /\ WF_vars(SilentRunEnds)
     /\ WF_vars(ReadResults) /\ WF_vars(Flush)
     /\ WF_vars(WokenTurnStarts) /\ WF_vars(TurnCompletes)
 
@@ -288,7 +317,7 @@ BaselineNeverAbsorbsEdits ==
         /\ baseline.failures = truth[baseline.at] /\ baseline.at >= based
         /\ \A w \in own : w > baseline.at
 RunsEnd == busy ~> ~busy
-EveryEditIsChecked == <>[](report.known /\ report.at = head)
+EveryEditIsChecked == <>[](report.known /\ (report.at = head \/ report.failures = truth[head]))
 Regressions == truth[head] \ IF baseline.known THEN baseline.failures ELSE truth[based]
 WaitsForTurn == turn = "idle" /\ outbox.held /\ ~outbox.waking /\ Regressions \subseteq outbox.failures
 RegressionsReachAgent == <>[](Regressions \subseteq knows \/ TimedOut \in knows \/ WaitsForTurn)
