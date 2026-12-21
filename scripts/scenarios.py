@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 catalog = importlib.import_module("acceptance.catalog")
 dsl = importlib.import_module("acceptance.dsl")
 runner = importlib.import_module("acceptance.runner")
+vocabulary = importlib.import_module("acceptance.vocabulary")
 
 class PublishError(Exception):
     """The guide was not published: its scenarios failed, or in check mode it is out of date. Says what to run."""
@@ -147,28 +148,73 @@ def phases(scenario: dsl.Scenario) -> list[tuple[str, str]]:
     return [(kind, " and ".join([texts[0], *(text[0].lower() + text[1:] for text in texts[1:])])) for kind, texts in runs]
 
 
+def modelled(fact: str, vocabulary_of: dict[str, tuple[str, ...]]) -> str:
+    """fact, followed by the spec names the vocabulary ties it to, or by "not modelled" when it ties it to none."""
+    assert fact, f"a step states the empty fact {fact!r}; word each fact it joins"
+    names = vocabulary_of.get(fact)
+    label = fact if names is None else f"{fact} · <i>{', '.join(names) or 'not modelled'}</i>"
+    assert label.startswith(fact), f"{fact!r} is labelled {label!r}, which does not begin with it"
+    return label
+
+
+def known_facts(facts: tuple[str, ...], text: str, vocabulary_of: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
+    """facts when the vocabulary knows every one of them, else text as a single fact, as a proposal's wording is."""
+    assert facts and text, f"{text!r} states the facts {facts}; give a step's text and what it states"
+    known = facts if all(fact in vocabulary_of for fact in facts) else (vocabulary.lowered(text),)
+    assert known, f"{text!r} is drawn with no fact"
+    return known
+
+
+def state_of(text: str) -> tuple[str, ...]:
+    """The facts a state's text states, in one order however it lists them, so the same facts are the same state."""
+    assert text, f"a state is worded {text!r}; word what it states"
+    facts = tuple(sorted(known_facts(vocabulary.state_facts(text), text, vocabulary.STATES)))
+    assert facts, f"{text!r} states no facts"
+    return facts
+
+
+def graph_edges(scenario: dsl.Scenario) -> list[tuple[tuple[str, ...], tuple[str, ...], str, str]]:
+    """Each action of the scenario, as the state before it, the state after it, its label and an integration that
+    carries it out, or "proposed" when none does yet."""
+    steps = phases(scenario)
+    assert len(steps) > 2, f"{scenario.title!r} has phases {steps}; it needs a state, an action and a state"
+    edges = []
+    for (_, before), (_, action), (_, after) in zip(steps[::2], steps[1::2], steps[2::2]):
+        taken = known_facts(vocabulary.action_facts(action), action, vocabulary.ACTIONS)
+        label = "<br/>".join(modelled(step, vocabulary.ACTIONS) for step in taken)
+        edges.extend((state_of(before), state_of(after), label, integration) for integration in scenario.integrations or ("proposed",))
+    assert edges, f"{scenario.title!r} draws no action"
+    return edges
+
+
+def link_styles(integrations: list[str]) -> list[str]:
+    """The Mermaid lines colouring each edge of a graph, given the integration each edge is drawn for, in order."""
+    colours = {"claude": "#d97757", "codex": "#3b82f6", "proposed": "#9ca3af"}
+    assert set(integrations) <= set(colours), f"edges are drawn for {set(integrations)}; give each a colour among {colours}"
+    drawn: dict[str, list[str]] = {integration: [] for integration in colours}
+    for index, integration in enumerate(integrations):
+        drawn[integration].append(str(index))
+    styles = [f"    linkStyle {','.join(indices)} stroke:{colours[integration]},stroke-width:2px" for integration, indices in drawn.items() if indices]
+    assert len(styles) == len(set(integrations)), f"{len(styles)} styles colour the edges of {set(integrations)}"
+    return styles
+
+
 def graph_scenarios(scenarios: tuple[dsl.Scenario, ...]) -> str:
-    """A Mermaid flowchart of the catalog: each state is a node named by its wording, so steps worded alike share a
-    node, and each action is an edge from the state before it to the state after it, drawn per integration that
-    carries it out and dashed when it is only proposed."""
+    """A Mermaid flowchart of the catalog: each state is a node holding the facts its steps state, so states with
+    the same facts in any order share a node, and each action is an edge from the state before it to the state after
+    it, drawn per integration that carries it out and dashed when it is only proposed. Facts and actions are labelled
+    with the spec names tests/acceptance/vocabulary.py ties them to."""
     assert scenarios, f"no scenarios to graph ({len(scenarios)}); pass SCENARIOS from tests/acceptance/catalog.py"
     for scenario in scenarios:
         scenario.validate()
-    nodes: dict[str, str] = {}
-    edges: list[tuple[str, str, str, str]] = []
-    for scenario in scenarios:
-        steps = phases(scenario)
-        for (_, before), (_, action), (_, after) in zip(steps[::2], steps[1::2], steps[2::2]):
-            source, target = (nodes.setdefault(text, f"s{len(nodes)}") for text in (before, after))
-            edges.extend((source, target, action, integration) for integration in scenario.integrations or ("proposed",))
+    drawn_edges = [edge for scenario in scenarios for edge in graph_edges(scenario)]
+    states = dict.fromkeys(state for before, after, _, _ in drawn_edges for state in (before, after))
+    nodes = {facts: f"s{number}" for number, facts in enumerate(states)}
+    edges = [(nodes[before], nodes[after], label, integration) for before, after, label, integration in drawn_edges]
     quote = lambda text: '"' + text.replace('"', "#quot;") + '"'
-    lines = ["flowchart LR", *(f"    {node}[{quote(text)}]" for text, node in nodes.items())]
+    lines = ["flowchart LR", *(f"    {node}[{quote('<br/>'.join(modelled(fact, vocabulary.STATES) for fact in facts))}]" for facts, node in nodes.items())]
     lines.extend(f"    {source} {'-.->' if integration == 'proposed' else '-->'}|{quote(action)}| {target}" for source, target, action, integration in edges)
-    colours = {"claude": "#d97757", "codex": "#3b82f6", "proposed": "#9ca3af"}
-    drawn: dict[str, list[str]] = {integration: [] for integration in colours}
-    for index, (_, _, _, integration) in enumerate(edges):
-        drawn[integration].append(str(index))
-    lines.extend(f"    linkStyle {','.join(indices)} stroke:{colours[integration]},stroke-width:2px" for integration, indices in drawn.items() if indices)
+    lines.extend(link_styles([integration for _, _, _, integration in edges]))
     assert len(lines) > len(nodes), f"the graph has {len(nodes)} states and no edges; the catalog's scenarios need When steps"
     return "\n".join(lines) + "\n"
 
