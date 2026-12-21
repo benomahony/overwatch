@@ -1,9 +1,11 @@
 """A small executable vocabulary shared by acceptance tests and their docs."""
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partialmethod
 from typing import Callable, Any
+
+INTEGRATIONS = {"claude": "Claude Code", "codex": "Codex"}
 
 
 class CatalogError(ValueError):
@@ -14,7 +16,7 @@ class CatalogError(ValueError):
 class Step:
     keyword: str
     text: str
-    action: Callable[[Any], None] | None = None
+    actions: dict[str, Callable[[Any], None]] = field(default_factory=dict)
 
 
 KEYWORDS = ("Given", "When", "Then", "And")
@@ -45,16 +47,20 @@ def validate_steps(title: str, steps: tuple[Step, ...]) -> None:
 @dataclass(frozen=True)
 class Scenario:
     title: str
+    capability: str
     feature: str
     tags: tuple[str, ...] = ()
     status: str = "implemented"
     steps: tuple[Step, ...] = ()
 
-    def step(self, keyword: str, text: str, action: Callable[[Any], None] | None = None) -> Scenario:
-        """Returns a copy of this scenario with one more step; the scenario itself never changes."""
+    def step(self, keyword: str, text: str, **actions: Callable[[Any], None]) -> Scenario:
+        """Returns a copy of this scenario with one more step, carried out on each integration named in actions;
+        the scenario itself never changes."""
         assert keyword in KEYWORDS, f"step keyword {keyword!r} is not one of {KEYWORDS}; use given, when, then or and_"
         assert text.strip(), f"{self.title!r} has a blank {keyword} step; describe what it does"
-        extended = replace(self, steps=(*self.steps, Step(keyword, text, action)))
+        unknown = set(actions) - set(INTEGRATIONS)
+        assert not unknown, f"{self.title!r} binds {keyword} {text!r} to unknown integrations {sorted(unknown)}; use {sorted(INTEGRATIONS)}"
+        extended = replace(self, steps=(*self.steps, Step(keyword, text, actions)))
         assert len(extended.steps) == len(self.steps) + 1, f"{self.title!r} has {len(extended.steps)} steps after adding one to {len(self.steps)}"
         return extended
 
@@ -63,33 +69,45 @@ class Scenario:
     then = partialmethod(step, "Then")
     and_ = partialmethod(step, "And")
 
+    @property
+    def integrations(self) -> tuple[str, ...]:
+        """The integrations that carry out every step of this scenario, in the order INTEGRATIONS lists them."""
+        bound = [set(step.actions) for step in self.steps]
+        return tuple(name for name in INTEGRATIONS if bound and all(name in names for names in bound))
+
     def validate(self) -> None:
         """Checks the scenario before it runs or is documented: a known status, steps in Given, When, Then order,
         and actions on every implemented step and none on a proposed one. Raises CatalogError naming what to change."""
-        if not self.title.strip() or not self.feature.strip():
-            raise CatalogError(f"scenario {self.title!r} in feature {self.feature!r} needs a title and a feature; fill both in the catalog")
+        if not self.title.strip() or not self.capability.strip() or not self.feature.strip():
+            raise CatalogError(f"scenario {self.title!r} in {self.capability!r} / {self.feature!r} needs a title, a capability and a feature; fill them in the catalog")
         if self.status not in ("implemented", "proposed"):
             raise CatalogError(f"{self.title}: unknown status {self.status}; use implemented or proposed in the catalog")
         validate_steps(self.title, self.steps)
         first, last = self.steps[0].keyword, self.steps[-1].keyword
         assert first == "Given", f"{self.title!r} starts with {first}, which validate_steps should have refused; fix its transitions"
         assert last in ("Then", "And"), f"{self.title!r} ends with {last}, which validate_steps should have refused; fix its transitions"
-        if self.status == "implemented" and any(not callable(step.action) for step in self.steps):
+        partial = {name for step in self.steps for name in step.actions} - set(self.integrations)
+        if partial:
+            raise CatalogError(f"{self.title}: {sorted(partial)} carry out only some steps; give every step an action for them or none")
+        if self.status == "implemented" and not self.integrations:
             raise CatalogError(f"{self.title}: every implemented step must have an executable action; add one or mark it proposed")
-        if self.status == "proposed" and any(step.action is not None for step in self.steps):
+        if self.status == "proposed" and any(step.actions for step in self.steps):
             raise CatalogError(f"{self.title}: proposed scenarios cannot carry executable actions; drop them or mark it implemented")
 
-    def execute(self, world: Any) -> None:
-        """Validates the scenario, then runs each step's action against world in order, prefixing any failed
-        assertion with the step that made it."""
+    def execute(self, world: Any, integration: str) -> None:
+        """Validates the scenario, then runs each step's action for integration against world in order, prefixing
+        any failed assertion with the step that made it."""
         self.validate()
         if self.status != "implemented":
             raise CatalogError(f"{self.title}: proposed behavior cannot be executed or reported as verified; implement its steps first")
+        if integration not in self.integrations:
+            raise CatalogError(f"{self.title}: has no steps for {integration}; it runs on {list(self.integrations)}")
         ran = 0
         for step in self.steps:
-            assert step.action is not None, f"{self.title!r} step {step.keyword} {step.text!r} has no action; validate should have caught it"
+            action = step.actions.get(integration)
+            assert action is not None, f"{self.title!r} step {step.keyword} {step.text!r} has no {integration} action; validate should have caught it"
             try:
-                step.action(world)
+                action(world)
             except AssertionError as error:
                 raise AssertionError(f"{step.keyword} {step.text}: {error}; fix the behavior under test or this step's check") from error
             ran += 1

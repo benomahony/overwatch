@@ -98,26 +98,26 @@ function filterScenarios(filters, scenarios, sections, count) {
 }
 
 /**
- * Hides each feature heading with no scenario shown under it, and each status heading with no feature shown.
+ * Hides each feature heading with no scenario shown under it, and each capability heading with no feature shown.
  * sections runs from the end of the guide to its start, so each scenario is seen before its feature heading and
- * each feature before its status.
+ * each feature before its capability.
  */
 function hideEmptySections(sections, scenarios) {
   let feature = false
-  let status = false
+  let capability = false
   for (const section of sections) {
     if (scenarios.includes(section)) {
       feature ||= !section.hidden
     } else if (section.querySelector("h3")) {
       section.hidden = !feature
-      status ||= feature
+      capability ||= feature
       feature = false
     } else {
-      section.hidden = !status
-      status = false
+      section.hidden = !capability
+      capability = false
     }
   }
-  console.assert(!feature && !status, "a feature or status was left open at the start of the guide; start the guide with a status heading")
+  console.assert(!feature && !capability, "a feature or capability was left open at the start of the guide; start the guide with a capability heading")
   console.assert(sections.every((section) => scenarios.includes(section) || typeof section.hidden === "boolean"), "a heading was neither hidden nor shown")
 }
 
@@ -142,7 +142,7 @@ function createAgentFilter(scenarios) {
   return select
 }
 
-/** Adds a box that filters the behavior guide's scenarios, hiding features and statuses left empty. */
+/** Adds a box that filters the behavior guide's scenarios, hiding features and capabilities left empty. */
 function buildSearch() {
   const prose = document.querySelector(".prose")
   const scenarios = [...document.querySelectorAll(".prose > .verified, .prose > .proposed")]

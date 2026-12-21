@@ -8,10 +8,12 @@
 
 The [behavior guide](https://benomahony.github.io/overwatch/behavior/) is generated from the Given/When/Then scenarios in [the acceptance catalog](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py).
 Each implemented step is executable against an isolated repository and the real command hook.
-Proposed scenarios are displayed separately and do not count as passing tests.
+Scenarios are grouped by capability, then feature, and each is tagged with the agents it is verified on.
+Proposed scenarios are marked as proposed and do not count as passing tests.
 Generation and CI checks run the implemented scenarios first; failing scenarios cannot publish a verified behavior page.
 
-Add a scenario by composing `Scenario(...).given(...).when(...).then(...)` with fixture actions for every implemented step.
+Add a scenario by composing `Scenario(title, capability, feature, tags).given(...).when(...).then(...)`, giving every step an action for each integration it runs on, such as `claude=World.claude_new_failure` or `codex=World.new_warnings`.
+A scenario runs once per integration that has an action on every step.
 Titles must be unique.
 Use `status="proposed"` with no executable actions for a planned behavior.
 Keep hook payloads, temporary paths, and test setup in the fixture rather than the prose.
