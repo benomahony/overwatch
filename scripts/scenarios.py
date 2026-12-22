@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 catalog = importlib.import_module("acceptance.catalog")
 dsl = importlib.import_module("acceptance.dsl")
 runner = importlib.import_module("acceptance.runner")
+vocabulary = importlib.import_module("acceptance.vocabulary")
 
 class PublishError(Exception):
     """The guide was not published: its scenarios failed, or in check mode it is out of date. Says what to run."""
@@ -126,6 +127,60 @@ def render_scenarios(scenarios: tuple[dsl.Scenario, ...]) -> str:
     return guide
 
 
+def phases(scenario: dsl.Scenario) -> list[tuple[str, str]]:
+    """The scenario's steps as alternating states and actions: each run of Given or Then steps, with the And steps
+    that continue it, joined into one state, and each run of When steps into one action."""
+    runs: list[tuple[str, list[str]]] = []
+    for step in scenario.steps:
+        kind = "action" if step.keyword == "When" or (step.keyword == "And" and runs[-1][0] == "action") else "state"
+        if runs and runs[-1][0] == kind:
+            runs[-1][1].append(step.text)
+        else:
+            runs.append((kind, [step.text]))
+    assert [kind for kind, _ in runs][::2] == ["state"] * len(runs[::2]), f"{scenario.title!r} does not alternate states and actions"
+    return [(kind, " and ".join([texts[0], *(text[0].lower() + text[1:] for text in texts[1:])])) for kind, texts in runs]
+
+
+def modelled(fact: str, vocabulary_of: dict[str, tuple[str, ...]]) -> str:
+    """fact, followed by the spec names the vocabulary ties it to, or by "not modelled" when it ties it to none."""
+    if fact not in vocabulary_of:
+        return fact
+    return f"{fact} · <i>{', '.join(vocabulary_of[fact]) or 'not modelled'}</i>"
+
+
+def known_facts(facts: tuple[str, ...], text: str, vocabulary_of: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
+    """facts when the vocabulary knows every one of them, else text as a single fact, as a proposal's wording is."""
+    return facts if all(fact in vocabulary_of for fact in facts) else (vocabulary.lowered(text),)
+
+
+def graph_scenarios(scenarios: tuple[dsl.Scenario, ...]) -> str:
+    """A Mermaid flowchart of the catalog: each state is a node holding the facts its steps state, so states with
+    the same facts in any order share a node, and each action is an edge from the state before it to the state after
+    it, drawn per integration that carries it out and dashed when it is only proposed. Facts and actions are labelled
+    with the spec names tests/acceptance/vocabulary.py ties them to."""
+    for scenario in scenarios:
+        scenario.validate()
+    nodes: dict[tuple[str, ...], str] = {}
+    edges: list[tuple[str, str, str, str]] = []
+    for scenario in scenarios:
+        steps = phases(scenario)
+        for (_, before), (_, action), (_, after) in zip(steps[::2], steps[1::2], steps[2::2]):
+            source, target = (nodes.setdefault(tuple(sorted(known_facts(vocabulary.state_facts(text), text, vocabulary.STATES))), f"s{len(nodes)}")
+                              for text in (before, after))
+            label = "<br/>".join(modelled(step, vocabulary.ACTIONS) for step in known_facts(vocabulary.action_facts(action), action, vocabulary.ACTIONS))
+            edges.extend((source, target, label, integration) for integration in scenario.integrations or ("proposed",))
+    quote = lambda text: '"' + text.replace('"', "#quot;") + '"'
+    lines = ["flowchart LR", *(f"    {node}[{quote('<br/>'.join(modelled(fact, vocabulary.STATES) for fact in facts))}]" for facts, node in nodes.items())]
+    lines.extend(f"    {source} {'-.->' if integration == 'proposed' else '-->'}|{quote(action)}| {target}" for source, target, action, integration in edges)
+    colours = {"claude": "#d97757", "codex": "#3b82f6", "proposed": "#9ca3af"}
+    for integration, colour in colours.items():
+        indices = [str(index) for index, edge in enumerate(edges) if edge[3] == integration]
+        if indices:
+            lines.append(f"    linkStyle {','.join(indices)} stroke:{colour},stroke-width:2px")
+    assert len(lines) > len(nodes), f"the graph has {len(nodes)} states and no edges; the catalog's scenarios need When steps"
+    return "\n".join(lines) + "\n"
+
+
 def publish_scenarios(scenarios: tuple[dsl.Scenario, ...], check: bool = False,
                       document: BehaviorDocument | None = None) -> None:
     """Runs the scenarios, then writes the guide, or with check compares it. Raises PublishError when either fails."""
@@ -168,8 +223,12 @@ def check_form(scenarios: tuple[dsl.Scenario, ...], form: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Run the scenarios and reject stale docs without rewriting them")
+    parser.add_argument("--graph", action="store_true", help="Print the catalog as a Mermaid graph of states and actions, without running it")
     args = parser.parse_args()
     assert catalog.SCENARIOS, "tests/acceptance/catalog.py defines no SCENARIOS; add at least one"
+    if args.graph:
+        print(graph_scenarios(catalog.SCENARIOS), end="")
+        return 0
     try:
         publish_scenarios(catalog.SCENARIOS, args.check)
         check_form(catalog.SCENARIOS, FORM.read_text())

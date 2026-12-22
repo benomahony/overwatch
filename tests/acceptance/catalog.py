@@ -5,54 +5,54 @@ from .world import AcceptanceWorld as World
 
 SCENARIOS = (
     Scenario("Repair remains possible during failure", "A failure blocks finishing, not fixing", "Repair stays open", ("repair", "warnings"))
-    .given("A previously passing check now reports 29 warnings", codex=World.new_warnings)
-    .when("The agent lists, searches, reads, edits, and runs check commands", codex=World.inspect_and_repair)
-    .then("Every repair operation is allowed and the edited file can be read", codex=World.repair_operations_allowed),
+    .given("A check reports a new failure", codex=World.new_warnings)
+    .when("The agent requests inspection and repair", codex=World.inspect_and_repair)
+    .then("Inspection is allowed and repair is allowed", codex=World.repair_operations_allowed),
 
     Scenario("Inspection never starts a check", "A failure blocks finishing, not fixing", "Repair stays open", ("repair", "check-execution"))
-    .given("A previously passing check now reports 29 warnings", codex=World.new_warnings)
-    .and_("The checker is unavailable for a new run", codex=World.checker_cannot_run)
-    .when("The agent lists files", codex=World.list_files)
-    .then("Listing succeeds without rerunning or replacing the failed result", codex=World.inspection_did_not_run_checks),
+    .given("A check reports a new failure", codex=World.new_warnings)
+    .and_("The checker cannot start a new run", codex=World.checker_cannot_run)
+    .when("The agent requests inspection", codex=World.list_files)
+    .then("Inspection is allowed and no check starts", codex=World.inspection_did_not_run_checks),
 
     Scenario("Strict inherited-finding policy still permits inspection", "A failure blocks finishing, not fixing", "Repair stays open", ("baseline", "strict"))
-    .given("Inherited findings are configured to block", codex=World.strict_inherited_policy)
-    .and_("The session starts with 29 inherited warnings", codex=World.inherited_warnings)
-    .when("The agent attempts completion, publication, and inspection", codex=World.attempt_completion_and_publication)
-    .then("Completion and publication are denied while inspection remains available", codex=World.inherited_findings_guarded),
+    .given("The inherited policy is block", codex=World.strict_inherited_policy)
+    .and_("The check reports only inherited findings", codex=World.inherited_warnings)
+    .when("The agent requests completion, publication and inspection", codex=World.attempt_completion_and_publication)
+    .then("Completion is guarded and publication is denied and inspection is allowed", codex=World.inherited_findings_guarded),
 
     Scenario("Protected actions stay protected on every attempt", "A failure blocks finishing, not fixing", "Protected actions", ("protected-actions",))
-    .given("A previously passing check now reports 29 warnings", codex=World.new_warnings)
-    .when("The agent attempts configured publication actions twice", codex=World.attempt_protected_actions)
-    .then("Every attempt is denied with the failing check's summary", codex=World.protected_actions_denied),
+    .given("A check reports a new failure", codex=World.new_warnings)
+    .when("The agent requests publication twice", codex=World.attempt_protected_actions)
+    .then("Publication is denied and the denial names the failure", codex=World.protected_actions_denied),
 
     Scenario("Protected actions consult their relevant checks", "A failure blocks finishing, not fixing", "Protected actions", ("check-scope",))
-    .given("Publication requires the passing Go check", codex=World.passing_go_required)
-    .and_("The unrelated Zanity check develops 29 warnings", codex=World.new_warnings)
-    .when("The agent attempts publication and completion", codex=World.attempt_completion_and_publication)
-    .then("Publication is allowed while overall completion remains guarded", codex=World.publication_allowed_completion_guarded),
+    .given("Publication selects a passing check", codex=World.passing_go_required)
+    .and_("A check reports a new failure", codex=World.new_warnings)
+    .when("The agent requests completion, publication and inspection", codex=World.attempt_completion_and_publication)
+    .then("Publication is allowed and completion is guarded", codex=World.publication_allowed_completion_guarded),
 
     Scenario("Denied publication does not restart corrections", "A failure blocks finishing, not fixing", "Protected actions", ("completion", "protected-actions"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("An empty correction remains guarded and publication is repeatedly denied", claude=World.claude_denied_tools)
-    .then("Publication never executes and no further correction is submitted", claude=World.claude_denials_do_not_restart),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("Each correction turn ends without tool work, then the agent requests publication repeatedly", claude=World.claude_denied_tools)
+    .then("One correction is queued and publication is denied", claude=World.claude_denials_do_not_restart),
 
     Scenario("Completion stays guarded during a continuation", "A failure blocks finishing, not fixing", "Completion", ("completion",))
-    .given("A previously passing check now reports 29 warnings", codex=World.new_warnings)
-    .when("The agent repeatedly tries to finish, including a Stop continuation", codex=World.attempt_completion)
-    .then("Every completion attempt remains guarded", codex=World.completion_denied),
+    .given("A check reports a new failure", codex=World.new_warnings)
+    .when("The agent requests completion repeatedly", codex=World.attempt_completion)
+    .then("Completion is guarded", codex=World.completion_denied),
 
     Scenario("Inherited debt does not absorb new failures", "Only new failures count", "Legacy debt", ("baseline", "regressions"))
-    .given("The session starts with 29 inherited warnings under the default policy", codex=World.inherited_warnings)
-    .when("The agent attempts completion and publication", codex=World.attempt_completion_and_publication)
-    .then("Completion and configured publication actions are allowed", codex=World.inherited_findings_allowed)
-    .when("A change increases the warning count to 30", codex=World.warnings_increase)
-    .then("The new failure guards completion", codex=World.new_findings_guarded),
+    .given("The check reports only inherited findings", codex=World.inherited_warnings)
+    .when("The agent requests completion, publication and inspection", codex=World.attempt_completion_and_publication)
+    .then("Completion is allowed and publication is allowed", codex=World.inherited_findings_allowed)
+    .when("A check finishes with another new failure", codex=World.warnings_increase)
+    .then("Completion is guarded", codex=World.new_findings_guarded),
 
     Scenario("A commit made with a failing edit does not hide the failure", "Only new failures count", "Legacy debt", ("baseline", "regressions", "commits"))
-    .given("The project's files are committed and the session starts with a passing check", codex=World.committed_clean_session)
-    .when("One shell step breaks the check and commits the change", codex=World.break_and_commit_in_one_step)
-    .then("The failure is reported as new and Stop is refused", codex=World.commit_does_not_hide_failure),
+    .given("The project is committed and the check passes", codex=World.committed_clean_session)
+    .when("One tool call brings a new failure and commits it", codex=World.break_and_commit_in_one_step)
+    .then("The failure is reported as new and completion is guarded", codex=World.commit_does_not_hide_failure),
 
     Scenario("Editing a function activates its inherited findings", "Only new failures count", "Changed-code cleanup", ("changed-code",), status="proposed")
     .given("A function has three inherited warnings and another function has twelve")
@@ -81,79 +81,79 @@ SCENARIOS = (
     .then("The finding escalates according to project policy without resetting its first-seen date"),
 
     Scenario("Successful checks release the failure gate", "Passing checks release the gates", "Release", ("recovery",))
-    .given("A previously passing check now reports 29 warnings", codex=World.new_warnings)
-    .when("The repaired code passes its check", codex=World.report_success)
-    .then("Completion and configured publication actions are allowed", codex=World.gates_cleared),
+    .given("A check reports a new failure", codex=World.new_warnings)
+    .when("A check finishes passing", codex=World.report_success)
+    .then("Completion is allowed and publication is allowed", codex=World.gates_cleared),
 
     Scenario("Passing checks release a queued correction", "Passing checks release the gates", "Release", ("completion", "recovery"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("The checks recover during the correction turn and the agent attempts publication", claude=World.claude_checks_recover)
-    .then("Publication and completion succeed without another correction", claude=World.claude_recovery_releases_gate),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("The correction turn starts, then a check finishes passing, then the agent requests publication", claude=World.claude_checks_recover)
+    .then("One correction is queued and publication is allowed and completion is allowed", claude=World.claude_recovery_releases_gate),
 
     Scenario("Gates follow each watcher's recovery", "Passing checks release the gates", "Multiple watchers", ("completion", "check-scope", "recovery"))
-    .given("Zig and Zanity watchers both fail and publication requires only Zanity", claude=World.claude_two_watchers)
-    .when("Zanity recovers before Zig and the agent attempts publication and completion", claude=World.claude_mixed_recovery)
-    .then("Publication follows Zanity while completion waits for both watchers to recover", claude=World.claude_mixed_gates_follow_reports),
+    .given("Two checks report new failures and publication selects one of them", claude=World.claude_two_watchers)
+    .when("The selected check finishes passing, then the agent requests publication, then the other check finishes passing", claude=World.claude_mixed_recovery)
+    .then("Publication follows the selected check and completion follows every check", claude=World.claude_mixed_gates_follow_reports),
 
     Scenario("Corrections stop when no work occurs", "The agent is told once, not repeatedly", "Retry limits", ("completion", "retry-loop"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("The correction turns repeatedly finish without using tools", claude=World.claude_empty_corrections)
-    .then("Only one correction is requested while completion and publication stay guarded", claude=World.claude_loop_stops),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("Each correction turn ends without tool work", claude=World.claude_empty_corrections)
+    .then("One correction is queued and completion is guarded and publication is denied", claude=World.claude_loop_stops),
 
     Scenario("Inspecting in a correction turn does not repeat the correction", "The agent is told once, not repeatedly", "Retry limits", ("completion", "retry-loop", "inspection"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("Each correction turn reads files and runs the check, and the warnings do not change", claude=World.claude_inspecting_corrections)
-    .then("Only one correction is requested", claude=World.claude_inspection_does_not_repeat),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("Each correction turn inspects without changing the findings", claude=World.claude_inspecting_corrections)
+    .then("One correction is queued and inspection is allowed", claude=World.claude_inspection_does_not_repeat),
 
     Scenario("Another process's changes give at most one correction", "The agent is told once, not repeatedly", "Retry limits", ("completion", "retry-loop", "outside-changes"))
-    .given("A session whose checks are clean and which makes no edits", claude=World.claude_clean_session)
-    .when("Another process changes files several times, so the check fails with a different count each time", claude=World.claude_outside_changes)
-    .then("The session receives at most one correction, none says the failures came after its latest change, and completion stays guarded", claude=World.claude_outside_changes_correct_once),
+    .given("The check passes", claude=World.claude_clean_session)
+    .when("Another process's changes finish checks with different findings", claude=World.claude_outside_changes)
+    .then("One correction is queued and the failure is attributed to another process and completion is guarded", claude=World.claude_outside_changes_correct_once),
 
     Scenario("A fresh correction follows when work resumes", "The agent is told once, not repeatedly", "Fresh corrections", ("completion", "repair"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("An empty correction remains guarded and the agent resumes inspection in a new turn", claude=World.claude_work_resumes)
-    .then("Inspection succeeds and the remaining warnings request another correction", claude=World.claude_correction_resumes),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("Each correction turn ends without tool work, then the person's next turn completes tool work", claude=World.claude_work_resumes)
+    .then("Inspection is allowed and a second correction is queued", claude=World.claude_correction_resumes),
 
     Scenario("Changed findings give one fresh correction", "The agent is told once, not repeatedly", "Fresh corrections", ("completion", "new-findings"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("An empty correction remains guarded and the agent's next edit adds warnings", claude=World.claude_findings_change)
-    .then("The new warnings request one fresh correction and empty retries remain guarded", claude=World.claude_changed_findings_get_one_correction),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("Each correction turn ends without tool work, then a check finishes with changed findings", claude=World.claude_findings_change)
+    .then("Repair is allowed and a second correction is queued", claude=World.claude_changed_findings_get_one_correction),
 
     Scenario("A recovered failure can request correction again", "The agent is told once, not repeatedly", "Fresh corrections", ("completion", "failure-cycle"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("The failure is corrected and the same warnings return after another change", claude=World.claude_repeat_failure_cycle)
-    .then("The returning failure gets one fresh correction and empty retries remain guarded", claude=World.claude_repeat_failure_is_fresh),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("The correction turn starts, then a check finishes passing, then a check finishes with the same failure", claude=World.claude_repeat_failure_cycle)
+    .then("A second correction is queued and completion is guarded", claude=World.claude_repeat_failure_is_fresh),
 
     Scenario("An interrupted turn settles without a correction", "A stopped turn stays stopped until someone resumes it", "Interruption", ("completion", "interruption"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("The agent turn is interrupted", claude=World.claude_abort)
-    .then("The turn settles without submitting a correction prompt", claude=World.claude_abort_settles),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("The turn is interrupted", claude=World.claude_abort)
+    .then("No correction is queued and the turn ends", claude=World.claude_abort_settles),
 
     Scenario("An interrupted correction stays stopped", "A stopped turn stays stopped until someone resumes it", "Interruption", ("completion", "interruption", "retry-loop"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("The correction turn is interrupted and the watcher repeats the same failure", claude=World.claude_abort_correction)
-    .then("The interrupted turn settles without submitting another correction", claude=World.claude_interrupted_correction_stays_stopped),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("The correction turn is interrupted", claude=World.claude_abort_correction)
+    .then("One correction is queued and the turn ends", claude=World.claude_interrupted_correction_stays_stopped),
 
     Scenario("API-error completion does not queue a correction", "A stopped turn stays stopped until someone resumes it", "Interruption", ("completion", "api-error", "rate-limit"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("The agent completes with the runtime's API-error event and the watcher repeats its failure", claude=World.claude_api_error)
-    .then("The unsuccessful turn settles without requesting another correction", claude=World.claude_api_error_settles),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("The turn ends with an API error", claude=World.claude_api_error)
+    .then("No correction is queued and the turn ends", claude=World.claude_api_error_settles),
 
     Scenario("A user turn restores reporting after interruption", "A stopped turn stays stopped until someone resumes it", "Interruption", ("completion", "user-resume"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("The turn is interrupted and the user starts a new investigation turn", claude=World.claude_resume_after_interruption)
-    .then("Inspection succeeds and the remaining failure requests a fresh correction", claude=World.claude_user_resume_reports_again),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("The turn is interrupted, then the person's next turn completes tool work", claude=World.claude_resume_after_interruption)
+    .then("Inspection is allowed and one correction is queued", claude=World.claude_user_resume_reports_again),
 
     Scenario("A restarted session resets correction suppression", "A stopped turn stays stopped until someone resumes it", "Sessions", ("session", "restart"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("A correction is interrupted and the session is ended and started again", claude=World.claude_restart_session)
-    .then("The new session reports its new failure and requests a fresh correction", claude=World.claude_restarted_session_corrects),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("The correction turn is interrupted, then the session stops, then the session restarts", claude=World.claude_restart_session)
+    .then("A second correction is queued", claude=World.claude_restarted_session_corrects),
 
     Scenario("A resumed session resets correction suppression", "A stopped turn stays stopped until someone resumes it", "Sessions", ("session", "resume"))
-    .given("A previously passing watcher now reports warnings", claude=World.claude_new_failure)
-    .when("A correction is interrupted and the agent resumes the session", claude=World.claude_resume_session)
-    .then("The resumed session reports its new failure and requests a fresh correction", claude=World.claude_resumed_session_corrects),
+    .given("A check reports a new failure", claude=World.claude_new_failure)
+    .when("The correction turn is interrupted, then the session resumes", claude=World.claude_resume_session)
+    .then("A second correction is queued", claude=World.claude_resumed_session_corrects),
 
     Scenario("Advisory mode reports failures without guarding", "Projects choose how strict the gate is", "Modes and limits", ("modes", "advisory"), status="proposed")
     .given("The project runs overwatch in advisory mode")

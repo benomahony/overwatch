@@ -2,12 +2,15 @@
 import contextlib
 import io
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
 
+from acceptance.catalog import SCENARIOS
 from acceptance.dsl import Scenario
 from acceptance.runner import scenario_suite
+from acceptance import vocabulary
 import paths
 import scenarios
 
@@ -115,6 +118,35 @@ class ScenarioContractTests(unittest.TestCase):
             scenarios.check_form((sample_scenario(),), form.format("Writing", "Docs"))
         with self.assertRaisesRegex(scenarios.PublishError, "capability dropdown"):
             scenarios.check_form((sample_scenario(),), form.format("Write", "Documentation"))
+
+
+def spec_names() -> set[str]:
+    """Every variable and definition the modules in spec/ declare."""
+    text = "\n".join(path.read_text() for path in sorted((paths.ROOT / "spec").glob("*.tla")))
+    definitions = set(re.findall(r"^(\w+)(?:\([^)]*\))? ==", text, re.M))
+    variables = {name for block in re.findall(r"^VARIABLES\s+(.*?)\n\s*\n", text, re.M | re.S) for name in re.findall(r"\w+", block)}
+    assert {"Guard", "Request"} <= definitions and {"corrections", "head"} <= variables, f"spec/ parsed to {len(definitions)} definitions and {len(variables)} variables; check the patterns"
+    return definitions | variables
+
+
+class VocabularyTests(unittest.TestCase):
+    def test_implemented_steps_speak_the_vocabulary(self) -> None:
+        used: dict[str, set[str]] = {"state": set(), "action": set()}
+        for scenario in (scenario for scenario in SCENARIOS if scenario.status == "implemented"):
+            for kind, text in scenarios.phases(scenario):
+                facts = vocabulary.state_facts(text) if kind == "state" else vocabulary.action_facts(text)
+                known = vocabulary.STATES if kind == "state" else vocabulary.ACTIONS
+                with self.subTest(scenario=scenario.title, step=text):
+                    self.assertEqual([fact for fact in facts if fact not in known], [])
+                used[kind].update(facts)
+        self.assertEqual(set(vocabulary.STATES) - used["state"], set(), "vocabulary states no implemented step uses")
+        self.assertEqual(set(vocabulary.ACTIONS) - used["action"], set(), "vocabulary actions no implemented step takes")
+
+    def test_the_vocabulary_names_only_what_the_specification_declares(self) -> None:
+        declared = spec_names()
+        for phrase, names in (vocabulary.STATES | vocabulary.ACTIONS).items():
+            with self.subTest(phrase=phrase):
+                self.assertEqual([name for name in names if name not in declared], [])
 
 
 if __name__ == "__main__":
