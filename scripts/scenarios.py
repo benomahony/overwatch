@@ -77,7 +77,11 @@ def action_link(action: object) -> str:
     """Links to the source of a step's action, unwrapping the partialmethod the steps are built from."""
     method = getattr(action, "__partialmethod__", getattr(action, "_partialmethod", None))
     method = method.func if method is not None else action
-    return source_link(Path(inspect.getsourcefile(method) or ""), inspect.getsourcelines(method)[1])
+    source = inspect.getsourcefile(method)
+    assert source is not None, f"{action!r} has no source file to link to; bind the step to a function written in tests/acceptance"
+    link = source_link(Path(source), inspect.getsourcelines(method)[1])
+    assert Path(source).name in link, f"{action!r} links to {link}, not its source {source}"
+    return link
 
 
 def step_text(step: dsl.Step) -> str:
@@ -157,8 +161,9 @@ def check_form(scenarios: tuple[dsl.Scenario, ...], form: str) -> None:
     """Raises PublishError unless the form's Capability and Feature dropdowns list every catalog capability and
     feature, sorted, then NEW_CAPABILITY or NEW_FEATURE."""
     assert scenarios, f"no scenarios to check the form against ({len(scenarios)}); pass SCENARIOS from tests/acceptance/catalog.py"
-    for field, new in (("capability", NEW_CAPABILITY), ("feature", NEW_FEATURE)):
-        expected = [*sorted({getattr(scenario, field) for scenario in scenarios}), new]
+    for field, used, new in (("capability", {scenario.capability for scenario in scenarios}, NEW_CAPABILITY),
+                             ("feature", {scenario.feature for scenario in scenarios}, NEW_FEATURE)):
+        expected = [*sorted(used), new]
         offered = form_options(form, field)
         if offered != expected:
             raise PublishError(f"{FORM} offers {field} options {offered}, not the catalog's {expected}; make its {field} dropdown match")

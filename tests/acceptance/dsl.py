@@ -53,9 +53,11 @@ class Scenario:
     status: str = "implemented"
     steps: tuple[Step, ...] = ()
 
-    def step(self, keyword: str, text: str, **actions: Callable[[Any], None]) -> Scenario:
-        """Returns a copy of this scenario with one more step, carried out on each integration named in actions;
+    def step(self, keyword: str, text: str, *, claude: Callable[[Any], None] | None = None,
+             codex: Callable[[Any], None] | None = None) -> Scenario:
+        """Returns a copy of this scenario with one more step, carried out on each integration given an action;
         the scenario itself never changes."""
+        actions = {name: action for name, action in (("claude", claude), ("codex", codex)) if action is not None}
         assert keyword in KEYWORDS, f"step keyword {keyword!r} is not one of {KEYWORDS}; use given, when, then or and_"
         assert text.strip(), f"{self.title!r} has a blank {keyword} step; describe what it does"
         unknown = set(actions) - set(INTEGRATIONS)
