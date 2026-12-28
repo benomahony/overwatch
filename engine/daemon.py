@@ -33,7 +33,7 @@ from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 
-from discovery import ConfigurationError, Watcher, find_watchers, key_of, seconds_of
+from discovery import OVERRIDE_PATH, ConfigurationError, Watcher, find_watchers, key_of, seconds_of
 from asking import latest
 from client import ask, data_root, engine_version, is_outdated, socket_path, try_exclusive
 from protocol import FOLLOW_SECONDS, Server, reports_reply, waiting_problem
@@ -191,7 +191,8 @@ class Daemon:
         """Every watcher's settled report, as settled answers a client, or ConfigurationError for why there are none."""
         reports = self.settle()
         assert all(isinstance(report, Report) for report in reports), f"settling gave {reports!r}, not reports"
-        assert len(reports) <= len(self.watchings), f"{len(reports)} settled reports from {len(self.watchings)} watchers; give one each at most"
+        keys = [key_of(report.name, report.dir) for report in reports]
+        assert len(set(keys)) == len(keys), f"settled reports {keys} repeat a watcher; give one each"
         return reports
 
     def latest_reply(self, watchings: list[Watching], timed_out: set[int]) -> dict[str, object]:
@@ -217,12 +218,12 @@ class Daemon:
         """Searches the project for its watchers afresh and starts each with a watch command the daemon lacks, so one
         scaffolded since the daemon started is checked too, as the Claude Code plugin searches at each turn. A running
         watcher that .overwatch.json now configures differently, in its command or in any setting, is stopped, and
-        started again on its new settings when it still has a watch command. A watcher no longer found keeps running,
-        as it does there."""
+        started again on its new settings when it still has a watch command, and one .overwatch.json defined is stopped
+        once it no longer does. Any other watcher no longer found keeps running, as it does there."""
         assert self.project.is_dir(), f"the daemon's project {self.project} is no longer a directory"
         with self.finding:
             configured = {key_of(watcher["name"], watcher.get("dir")): watcher for watcher in find_watchers(self.project)}
-            changed = [each for each in self.watchings if is_reconfigured(each, configured)]
+            changed = [each for each in self.watchings if is_superseded(each, configured)]
             for each in changed:
                 each.stop()
                 self.retired += each.published()
@@ -233,7 +234,7 @@ class Daemon:
                 each.start()
             # A new list, so a reply reading the old one meanwhile sees each watcher once.
             self.watchings = [*kept, *found]
-            stale = [each.watcher["name"] for each in self.watchings if is_reconfigured(each, configured)]
+            stale = [each.watcher["name"] for each in self.watchings if is_superseded(each, configured)]
             assert not stale, f"{self.project} runs {stale} on settings .overwatch.json no longer gives them"
         keys = {each.key for each in self.watchings}
         assert len(keys) == len(self.watchings), f"{self.project} has watchers {sorted(keys)} more than once; add each key once"
@@ -281,14 +282,14 @@ class Daemon:
     def settled(self, restart: bool = True) -> dict[str, object]:
         """The reply settle gives, as latest answers a client, or an error saying why the watchers gave none. restart
         starts again each watch command that has exited, as a hook asks; a follower does not."""
-        watchers = len(self.watchings)
+        assert self.project.is_dir(), f"the daemon's project {self.project} is no longer a directory"
         try:
             reports = self.settle(restart)
         except ConfigurationError as error:
             return {"error": str(error)}
-        reply = reports_reply(reports, len(self.watchings))
-        assert len(reports) >= watchers, f"settled with {len(reports)} reports from {watchers} watchers"
-        assert len(reports) <= reply["watchers"], f"settled with {len(reports)} reports from {reply['watchers']} watchers; give one each at most"
+        # settle gives one report for each watcher it waited for; another client may have changed the list since.
+        reply = reports_reply(reports, len(reports))
+        assert reply["watchers"] == len(reports), f"settled with {len(reports)} reports from {reply['watchers']} watchers; give one each"
         return reply
 
     def check(self) -> dict[str, object]:
@@ -358,13 +359,16 @@ class Daemon:
         assert len(settled) + len(timed_out) == len(watchings), f"stopped waiting with {len(watchings) - len(settled) - len(timed_out)} watchers neither settled nor timed out"
         return timed_out
 
-def is_reconfigured(watching: Watching, configured: dict[str, Watcher]) -> bool:
-    """Whether configured, the project's watchers as it now configures them by key, gives watching's watcher other
-    settings than those it runs on; a watcher no longer configured is not, as it keeps running."""
+def is_superseded(watching: Watching, configured: dict[str, Watcher]) -> bool:
+    """Whether watching's watcher runs on what .overwatch.json no longer says: configured, the project's watchers as
+    it now configures them by key, gives it other settings, or lacks it though .overwatch.json defined it, since its
+    entry was removed, renamed or turned off. Any other watcher no longer found is not, as it keeps running."""
     key = watching.key
     assert all(key_of(watcher["name"], watcher.get("dir")) == each for each, watcher in configured.items()), f"configured holds watchers under other keys: {sorted(configured)}"
     assert watching.watcher.get("argv"), f"{key} runs with no watch command; the daemon runs only watchers with one"
-    return key in configured and configured[key] != watching.watcher
+    if key not in configured:
+        return watching.watcher["marker"] == OVERRIDE_PATH
+    return configured[key] != watching.watcher
 
 
 def serve(project: Path, root: Path, idle: float) -> None:

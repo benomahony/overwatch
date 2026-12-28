@@ -160,6 +160,38 @@ This repository watches its own tests that way:
 }
 ```
 
+### Custom watchers
+
+Any other name under `watchers` defines a watcher of your own, for a linter, a type checker, or any command that can fail:
+
+```json
+{
+  "watchers": {
+    "typecheck": {
+      "argv": ["npx", "tsc", "--noEmit", "--watch", "--preserveWatchOutput"],
+      "summary": "Found \\d+ errors?\\. Watching for file changes\\.$",
+      "failed": "Found [1-9]",
+      "failure": "^(\\S+\\(\\d+,\\d+\\): error TS\\d+)"
+    },
+    "lint": { "baseline": ["ruff", "check", "--output-format", "concise"], "failure": "^(\\S+:\\d+:\\d+: \\S+)" }
+  }
+}
+```
+
+It runs at the project's root beside the project's other watchers, in every host, with no marker file needed, and its name labels it in the status line and in the `checks` of a protected action.
+`argv` is a command that keeps running and reports again after each change; `baseline` is one that runs once and exits, rerun after edits when there is no `argv`, or run first when there is.
+A custom watcher needs at least one of them.
+Commands run without a shell, so write `["sh", "-c", "cd web && npm run lint"]` for shell syntax or another directory.
+
+`summary` matches the line that ends each run, and `failed` the part of that line that means the run failed.
+`argv` needs both; a `baseline` alone may leave out both and be read by its exit code.
+`failure` names each failing item by its groups, so overwatch can tell a new failure from an inherited one; without it, only the summary is compared.
+`result` matches the line to show when that is not the `summary` line.
+These two can be set on overwatch's own watchers as well, and `enabled`, `env`, `timeout` and `settle` work here as they do there.
+
+A custom watcher added, changed, or removed mid-session takes effect at the next check.
+A name that is neither one of overwatch's own nor given a command is refused, so a misspelt name is reported rather than ignored.
+
 ### Legacy-code triage
 
 A legacy project can start with thousands of errors.

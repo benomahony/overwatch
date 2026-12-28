@@ -1,5 +1,5 @@
-"""Which watchers a project runs: the table in watchers.json, the project's .overwatch.json, and the markers and
-sub-projects that select each language's watcher.
+"""Which watchers a project runs: the table in watchers.json, the project's .overwatch.json, which configures them and
+defines its own, and the markers and sub-projects that select each language's watcher.
 
 Copyright (c) 2026 benomahony. SPDX-License-Identifier: MIT
 """
@@ -43,6 +43,8 @@ def compile_patterns(watcher: dict[str, Any], source: str) -> None:
             re.compile(watcher["failed"])
     except re.error as error:
         raise ConfigurationError(f"invalid regular expression in {source}: {error}") from error
+    if "failure" in watcher and re.compile(watcher["failure"]).groups == 0:
+        raise ConfigurationError(f"the failure pattern {watcher['failure']!r} in {source} has no group; put parentheses around the part that names the failure")
 
 
 def table_of(text: str, source: str) -> dict[str, Any]:
@@ -98,6 +100,10 @@ WATCHERS: tuple[Watcher, ...] = tuple(TABLE["watchers"])
 CHECKERS: tuple[Watcher, ...] = tuple(TABLE["checkers"])
 
 
+# The names .overwatch.json configures an entry by; under any other name it defines a custom watcher.
+ENTRY_NAMES: tuple[str, ...] = tuple(dict.fromkeys(entry["name"] for entry in (*WATCHERS, *CHECKERS)))
+
+
 # A language the project's root lacks is looked for in the directories this many levels down, leaving out hidden ones
 # and these.
 SEARCH_DEPTH: int = TABLE["search"]["depth"]
@@ -150,7 +156,7 @@ def seconds_of(watcher: Watcher, field: str, default: float) -> float:
 
 
 # The fields a project may set on a watcher, at the top level of .overwatch.json or under the watcher's name.
-FIELDS = ("argv", "baseline", "summary", "failed", *SECONDS)
+FIELDS = ("argv", "baseline", "summary", "failed", "result", "failure", *SECONDS)
 
 
 def apply_override(watcher: Watcher, override: dict[str, Any]) -> Watcher:
@@ -183,15 +189,15 @@ def named_settings(override: dict[str, Any]) -> dict[str, Any]:
     assert isinstance(override, dict), f"named_settings was given {override!r}; pass what read_override returned"
     entries = override.get("watchers", {})
     if not isinstance(entries, dict):
-        raise ConfigurationError(f"{OVERRIDE_PATH} field 'watchers' is {entries!r}, not an object; key it by watchers.json names")
+        raise ConfigurationError(f"{OVERRIDE_PATH} field 'watchers' is {entries!r}, not an object; key it by watcher name")
     assert all(isinstance(name, str) for name in entries), f"watchers has keys {list(entries)}; read {OVERRIDE_PATH} with json.loads"
     return entries
 
 
 def settings_of(name: str, override: dict[str, Any]) -> dict[str, Any]:
-    """The settings .overwatch.json gives the watchers.json entry called name under "watchers", each field checked
-    for its type; empty when it gives none."""
-    assert name in {entry["name"] for entry in (*WATCHERS, *CHECKERS)}, f"settings_of was asked for {name!r}; pass a watchers.json entry's name"
+    """The settings .overwatch.json gives the watcher called name under "watchers", each field checked for its type;
+    empty when it gives none."""
+    assert name in ENTRY_NAMES or name in named_settings(override), f"settings_of was asked for {name!r}, which neither watchers.json nor {OVERRIDE_PATH} names"
     settings = named_settings(override).get(name, {})
     if not isinstance(settings, dict):
         raise ConfigurationError(f"{OVERRIDE_PATH} watchers.{name} is {settings!r}, not an object; give it {', '.join(SETTINGS)}")
@@ -221,6 +227,37 @@ def configure(watcher: Watcher, override: dict[str, Any]) -> Watcher | None:
     assert result["name"] == name, f"settings for {name} renamed it {result['name']}; keep the entry's name"
     assert all(result["env"][key] == value for key, value in env.items()), f"{name}'s env {result.get('env')} lost the project's {env}; merge it over the entry's"
     return result
+
+
+def custom_watcher(name: str, override: dict[str, Any]) -> Watcher | None:
+    """The watcher .overwatch.json defines under "watchers" by a name watchers.json lacks, run at the project's root;
+    None when it is turned off. ConfigurationError when its settings could not tell a failing run from a passing one."""
+    assert name not in ENTRY_NAMES, f"{name} is a watchers.json entry; configure it with configure"
+    if not name.strip():
+        raise ConfigurationError(f"{OVERRIDE_PATH} gives a watcher the blank name {name!r}; name it for the status line")
+    settings = settings_of(name, override)
+    if not settings.get("argv") and not settings.get("baseline"):
+        raise ConfigurationError(f"{OVERRIDE_PATH} watchers.{name} is not one of overwatch's own ({', '.join(ENTRY_NAMES)}), so it needs argv or baseline, "
+                                 "the command to run; add one or correct the name")
+    if (settings.get("argv") or "summary" in settings or "failed" in settings) and not ("summary" in settings and "failed" in settings):
+        raise ConfigurationError(f"{OVERRIDE_PATH} watchers.{name} needs summary and failed, the line that ends a run and the pattern on it that means "
+                                 "the run failed; give both, or neither to read a baseline by its exit code")
+    watcher = configure({"name": name, "language": name, "marker": OVERRIDE_PATH}, override)
+    assert watcher is None or watcher["name"] == name, f"custom watcher {name} became {watcher}; keep the name it was given"
+    return watcher
+
+
+def find_custom_watchers(override: dict[str, Any], taken: list[str]) -> list[Watcher]:
+    """The watchers .overwatch.json defines itself, in its order, leaving out those it turns off. taken holds the
+    names of the watchers already found, which a custom one may not repeat, since reports are told apart by name."""
+    names = [name for name in named_settings(override) if name not in ENTRY_NAMES]
+    repeated = sorted(set(names) & set(taken))
+    if repeated:
+        raise ConfigurationError(f"{OVERRIDE_PATH} defines watchers {repeated}, each already the name of another watcher here; rename one of the two")
+    found = [watcher for watcher in (custom_watcher(name, override) for name in names) if watcher is not None]
+    assert len(found) <= len(names), f"found {len(found)} custom watchers from {names}; make one from each name"
+    assert not {watcher["name"] for watcher in found} & set(taken), f"custom watchers {names} repeat a name in {taken}"
+    return found
 
 
 def language_of(watcher: Watcher) -> str:
@@ -342,7 +379,7 @@ def find_project_watchers(cwd: Path, override: dict[str, Any]) -> list[Watcher]:
 
 
 def find_watchers(cwd: Path) -> list[Watcher]:
-    """The watchers and checkers to run in cwd, after its .overwatch.json override."""
+    """The watchers and checkers to run in cwd, after its .overwatch.json override, then the watchers it defines."""
     override = read_override(cwd)
     if override.get("enabled") is False:
         return []
@@ -365,6 +402,7 @@ def find_watchers(cwd: Path) -> list[Watcher]:
         configured = configure(checker, override)
         if configured is not None and on_path(checker["marker"]):
             found.append(configured)
+    found.extend(find_custom_watchers(override, [watcher["name"] for watcher in found]))
     assert all("name" in watcher for watcher in found), f"found {found} with an unnamed watcher; give every watcher a name in watchers.json"
     keys = [key_of(watcher["name"], watcher.get("dir")) for watcher in found]
     assert len(set(keys)) == len(found), f"found {keys} in {cwd}; add each checker only when no watcher has its name"

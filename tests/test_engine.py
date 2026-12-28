@@ -308,6 +308,53 @@ class CodexHookTests(CodexHook):
             with self.subTest(settings=settings), self.assertRaisesRegex(engine.ConfigurationError, re.escape(field)):
                 engine.find_watchers(self.cwd)
 
+    def test_a_custom_watcher_runs_beside_the_projects_own(self) -> None:
+        write(self.cwd / "Cargo.toml", "[package]\n")
+        lint = {"baseline": ["fake-lint"], "failure": r"^(\S+:\d+): error", "env": {"LINT_LEVEL": "strict"}, "timeout": 30}
+        write(self.cwd / ".overwatch.json", json.dumps({"baseline": ["cargo", "test", "--lib"], "watchers": {"lint": lint}}))
+        self.tool("cargo", "test result: ok. 1 passed", 0)
+        self.tool("fake-lint", "src/add.rs:3: error: unused variable", 1)
+
+        watchers = {watcher["name"]: watcher for watcher in engine.find_watchers(self.cwd)}
+        self.assertEqual({field: watchers["lint"][field] for field in lint}, lint)
+        self.assertEqual(watchers["rust"]["baseline"], ["cargo", "test", "--lib"])
+        self.start_passing_session()
+        started, _ = self.send_hook("PostToolUse")
+        self.assertEqual(started["systemMessage"], "Overwatch: lint ✗ 1 failed: src/add.rs:3")
+
+    def test_a_custom_watcher_needs_no_marker_and_can_be_turned_off(self) -> None:
+        lint = {"argv": ["lint", "--watch"], "summary": "^done", "failed": "[1-9]"}
+        previous = None
+        for settings, expected in ((lint, True), ({**lint, "enabled": False}, False)):
+            text = json.dumps({"watchers": {"lint": settings}})
+            write(self.cwd / ".overwatch.json", text, previous)
+            previous = text
+            with self.subTest(settings=settings):
+                self.assertEqual("lint" in [watcher["name"] for watcher in engine.find_watchers(self.cwd)], expected)
+
+    def test_an_invalid_custom_watcher_names_what_to_fix(self) -> None:
+        """An entry that names no command, could never report a failure, or takes another watcher's name is refused."""
+        lint = {"baseline": ["lint"]}
+        cases = (
+            ({"watchers": {"pyhton": {"enabled": False}}}, "watchers.pyhton is not one of overwatch's own"),
+            ({"watchers": {"lint": {"argv": [], "baseline": []}}}, "needs argv or baseline"),
+            ({"watchers": {" ": lint}}, "blank name"),
+            ({"watchers": {"lint": {"argv": ["lint", "--watch"]}}}, "needs summary and failed"),
+            ({"watchers": {"lint": {**lint, "summary": "^done"}}}, "needs summary and failed"),
+            ({"watchers": {"lint": {**lint, "failed": "error"}}}, "needs summary and failed"),
+            ({"watchers": {"lint": {**lint, "failure": "("}}}, "invalid regular expression"),
+            ({"watchers": {"lint": {**lint, "failure": "^error"}}}, "has no group"),
+            ({"watchers": {"lint": {**lint, "marker": "lint.toml"}}}, "unknown fields ['marker']"),
+            ({"name": "lint", **lint, "summary": "^done", "failed": "error", "watchers": {"lint": lint}}, "already the name"),
+        )
+        previous = None
+        for override, problem in cases:
+            text = json.dumps(override)
+            write(self.cwd / ".overwatch.json", text, previous)
+            previous = text
+            with self.subTest(problem=problem, override=override), self.assertRaisesRegex(engine.ConfigurationError, re.escape(problem)):
+                engine.find_watchers(self.cwd)
+
     def test_a_guard_names_each_check_once(self) -> None:
         summary = "zanity: 0 errors, 1 warning in 1/1 file."
         report = engine.Report("zanity", "zanity", "zanity check .", None, summary, True, (), None, summary)
