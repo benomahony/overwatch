@@ -126,7 +126,7 @@
     {
       "name": "zanity",
       "marker": "zanity",
-      "argv": ["zanity", "check", ".", "--watch", "--no-color", "--json"],
+      "argv": ["zanity", "check", ".", "--production", "--semantic", "--watch", "--no-color", "--json"],
       "format": "json"
     },
     {
