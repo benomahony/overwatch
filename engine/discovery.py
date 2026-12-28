@@ -149,10 +149,14 @@ def seconds_of(watcher: Watcher, field: str, default: float) -> float:
     return float(seconds)
 
 
+# The fields a project may set on a watcher, at the top level of .overwatch.json or under the watcher's name.
+FIELDS = ("argv", "baseline", "summary", "failed", *SECONDS)
+
+
 def apply_override(watcher: Watcher, override: dict[str, Any]) -> Watcher:
     result = dict(watcher)
     result["language"] = watcher.get("language", watcher["name"])
-    for field in (field for field in ("name", "summary", "failed", "argv", "baseline", *SECONDS) if field in override):
+    for field in (field for field in ("name", *FIELDS) if field in override):
         value = override[field]
         if field in ("argv", "baseline"):
             result[field] = string_list(value, field)
@@ -171,18 +175,24 @@ def apply_override(watcher: Watcher, override: dict[str, Any]) -> Watcher:
     return result
 
 
-SETTINGS = ("enabled", "argv", "baseline", "summary", "failed", "env", *SECONDS)
+SETTINGS = ("enabled", "env", *FIELDS)
+
+
+def named_settings(override: dict[str, Any]) -> dict[str, Any]:
+    """What .overwatch.json holds under "watchers", keyed by watcher name; empty when it holds nothing there."""
+    assert isinstance(override, dict), f"named_settings was given {override!r}; pass what read_override returned"
+    entries = override.get("watchers", {})
+    if not isinstance(entries, dict):
+        raise ConfigurationError(f"{OVERRIDE_PATH} field 'watchers' is {entries!r}, not an object; key it by watchers.json names")
+    assert all(isinstance(name, str) for name in entries), f"watchers has keys {list(entries)}; read {OVERRIDE_PATH} with json.loads"
+    return entries
 
 
 def settings_of(name: str, override: dict[str, Any]) -> dict[str, Any]:
     """The settings .overwatch.json gives the watchers.json entry called name under "watchers", each field checked
     for its type; empty when it gives none."""
     assert name in {entry["name"] for entry in (*WATCHERS, *CHECKERS)}, f"settings_of was asked for {name!r}; pass a watchers.json entry's name"
-    assert isinstance(override, dict), f"settings_of was given {override!r}; pass what read_override returned"
-    entries = override.get("watchers", {})
-    if not isinstance(entries, dict):
-        raise ConfigurationError(f"{OVERRIDE_PATH} field 'watchers' is {entries!r}, not an object; key it by watchers.json names")
-    settings = entries.get(name, {})
+    settings = named_settings(override).get(name, {})
     if not isinstance(settings, dict):
         raise ConfigurationError(f"{OVERRIDE_PATH} watchers.{name} is {settings!r}, not an object; give it {', '.join(SETTINGS)}")
     unknown = sorted(set(settings) - set(SETTINGS))
@@ -205,7 +215,7 @@ def configure(watcher: Watcher, override: dict[str, Any]) -> Watcher | None:
     if settings.get("enabled") is False:
         return None
     env = settings.get("env", {})
-    result = apply_override(watcher, {field: settings[field] for field in ("argv", "baseline", "summary", "failed", *SECONDS) if field in settings})
+    result = apply_override(watcher, {field: settings[field] for field in FIELDS if field in settings})
     if env or "env" in watcher:
         result["env"] = {**watcher.get("env", {}), **env}
     assert result["name"] == name, f"settings for {name} renamed it {result['name']}; keep the entry's name"
