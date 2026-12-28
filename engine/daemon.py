@@ -69,6 +69,8 @@ class Daemon:
         self.version = engine_version()
         # Found when serving starts, by discover, so a project whose watchers cannot be read still gets a daemon.
         self.watchings: list[Watching] = []
+        # How many reports the watchers since stopped and replaced had published, so the generation never goes back.
+        self.retired = 0
         self.asked = time.monotonic()
         self.open = 0
         # Requests are answered on threads of their own, so they count themselves in and out under this lock.
@@ -223,6 +225,7 @@ class Daemon:
             changed = [each for each in self.watchings if is_reconfigured(each, configured)]
             for each in changed:
                 each.stop()
+                self.retired += each.published()
             kept = [each for each in self.watchings if each not in changed]
             known = {each.key for each in kept}
             found = [Watching(watcher, self.project) for key, watcher in configured.items() if watcher.get("argv") and key not in known]
@@ -256,10 +259,13 @@ class Daemon:
         return reply
 
     def generation(self) -> int:
-        """How many reports the project's watchers have published in all."""
+        """How many reports the project's watchers have published in all, those since stopped included, so a follower
+        that has seen this many hears the next one."""
         assert isinstance(self.watchings, list), f"the daemon's watchers are {self.watchings!r}; build it with Daemon(project, root)"
-        total = sum(each.published() for each in self.watchings)
-        assert total >= 0, f"the watchers have published {total} reports; each counts up from 0"
+        # discover moves a stopped watcher's count into retired under this lock, so none is counted twice or missed.
+        with self.finding:
+            total = self.retired + sum(each.published() for each in self.watchings)
+        assert total >= self.retired, f"the watchers have published {total} reports, fewer than the {self.retired} of those stopped"
         return total
 
     def discover_quietly(self) -> str | None:

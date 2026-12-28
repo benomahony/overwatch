@@ -10,6 +10,7 @@ import unittest
 
 import paths
 import asking
+import daemon
 from daemon_case import DaemonCase
 from daemons import eventually, is_running
 
@@ -44,6 +45,17 @@ class ReconfiguredTests(DaemonCase):
         self.override()
         self.assertEqual(self.settled(), ["RESULT: FAIL"])
         self.assertEqual((self.watcher_pid(), is_running(first)), (first, True))
+
+    def test_a_follower_hears_a_restarted_watcher_that_has_published_less_than_the_old_one(self) -> None:
+        self.override(argv=[sys.executable, "-c", f'print("RESULT: FAIL", flush=True)\n{PASSING}'])
+        self.serving(idle=10)
+        self.assertEqual(self.settled(), ["RESULT: PASS"])
+        generation, _ = asking.next_reports(self.project, self.data, 0, daemon.FOLLOW_SECONDS)
+        self.assertEqual(generation, 2)
+        self.override(argv=[sys.executable, "-c", PASSING])
+        later, reports = asking.next_reports(self.project, self.data, generation, wait=5)
+        self.assertGreater(later, generation)
+        self.assertEqual([report.summary for report in reports or []], ["RESULT: PASS"])
 
 
 if __name__ == "__main__":
