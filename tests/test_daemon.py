@@ -317,8 +317,6 @@ print("RESULT: PASS")
 
     def test_an_http_request_with_no_json_body_is_refused_as_a_bad_request(self) -> None:
         self.serving(idle=10)
-        # The watcher writes its process id into the directory the test removes, so let it before the test can end.
-        self.watcher_pid()
         status, _, reply = self.http(b"POST / HTTP/1.1\r\nHost: overwatch\r\nContent-Length: 3\r\n\r\nnot")
         self.assertEqual(status, b"HTTP/1.1 400 Bad Request")
         self.assertIn("error", json.loads(reply))

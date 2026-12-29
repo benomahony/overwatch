@@ -70,9 +70,13 @@ class DaemonCase(unittest.TestCase):
         return result.stdout
 
     def serving(self, idle: float) -> threading.Thread:
-        """A daemon for the project on a thread of the test's, once its socket answers."""
-        thread = threading.Thread(target=daemon.serve, args=(self.project, self.data, idle), daemon=True)
+        """A daemon for the project on a thread of the test's, once its socket answers. When the test ends it stops,
+        and its watchers with it, before the directories they write in are removed."""
+        stopping = threading.Event()
+        thread = threading.Thread(target=daemon.serve, args=(self.project, self.data, idle, stopping), daemon=True)
         thread.start()
+        self.addCleanup(thread.join, 20)
+        self.addCleanup(stopping.set)
         eventually(lambda: Path(client.socket_path(self.project, self.data)).exists(), bool)
         return thread
 

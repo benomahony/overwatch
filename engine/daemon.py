@@ -361,9 +361,9 @@ class Daemon:
         assert len(settled) + len(timed_out) == len(watchings), f"stopped waiting with {len(watchings) - len(settled) - len(timed_out)} watchers neither settled nor timed out"
         return timed_out
 
-def serve(project: Path, root: Path, idle: float) -> None:
-    """Runs project's watchers and answers clients until none has asked for idle seconds; returns at once when another
-    daemon already serves project."""
+def serve(project: Path, root: Path, idle: float, stopping: threading.Event | None = None) -> None:
+    """Runs project's watchers and answers clients until none has asked for idle seconds, or stopping, when given, is
+    set; returns at once when another daemon already serves project."""
     assert idle > 0, f"idle time {idle} must be positive; give the seconds a daemon may wait for a client"
     path = Path(socket_path(project, root))
     lock = os.open(path.with_suffix(".lock"), os.O_RDWR | os.O_CREAT, 0o600)
@@ -382,7 +382,7 @@ def serve(project: Path, root: Path, idle: float) -> None:
     server = Server(path, daemon.answer)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        while not daemon.is_idle(idle):
+        while not daemon.is_idle(idle) and not (stopping is not None and stopping.is_set()):
             time.sleep(TICK_SECONDS)
     finally:
         server.shutdown()
