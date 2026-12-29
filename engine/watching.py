@@ -11,7 +11,8 @@ from pathlib import Path
 import subprocess
 import threading
 
-from discovery import OVERRIDE_PATH, Watcher, key_of, subproject
+from workspace import fingerprint
+from discovery import OVERRIDE_PATH, ConfigurationError, Watcher, key_of, subproject
 from reading import command_line, last_build, read_report
 from records import Report
 from running import TERMINATE_GRACE, signal_session, unmatched
@@ -28,6 +29,7 @@ class Watching:
         self.key = key_of(watcher["name"], watcher.get("dir"))
         self.cwd = subproject(project, watcher.get("dir", ""))
         self.report: Report | None = None
+        self.checked: str | None = None
         self.process: subprocess.Popen[bytes] | None = None
         # How many chunks of output the watcher's commands have printed, so a client can tell it is still reporting.
         self.chunks = 0
@@ -47,28 +49,28 @@ class Watching:
     def run(self) -> None:
         """Runs the full suite, when there is one, to its end, then the watch command, when there is one, until it
         exits or stop ends it."""
-        baseline, argv = self.watcher.get("baseline"), self.watcher.get("argv")
+        baseline, argv = list(self.watcher.get("baseline") or ()), list(self.watcher.get("argv") or ())
         assert baseline or argv, f"{self.watcher['name']} has nothing to run; find_watchers gives each one a command"
-        if baseline:
-            self.follow(list(baseline))
-        if argv and self.cannot_start() is None:
-            self.follow(list(argv))
+        # A restarted watch command may wait for the next edit before printing anything.
+        for _ in range(2):
+            if baseline:
+                self.follow(baseline)
+            if not argv or self.cannot_start() is not None or not self.follow(argv, watching=True):
+                break
         assert self.stopping or self.cannot_start() is not None or self.process is not None and self.process.poll() is not None, f"{self.watcher['name']} still runs after run returned"
 
     def start(self) -> None:
-        """Runs the watcher's commands on a thread of its own: its full suite and watch command the first time, and
-        after that its watch command alone, since a watch command that exited has stopped watching. Its old report
+        """Runs the watcher's commands on a thread of its own: its full suite and then its watch command. Its old report
         is dropped, as it no longer covers the files."""
         argv = self.watcher.get("argv")
         assert argv, f"{self.watcher['name']} has no watch command; the daemon runs only watchers with one"
         assert self.thread is None or not self.thread.is_alive(), f"{self.watcher['name']} is started while it runs"
-        first = self.thread is None
         with self.lock:
             self.report = None
             self.failure = None
             self.unreported = None
             self.stopping = False
-        self.thread = threading.Thread(target=self.run if first else lambda: self.follow(list(argv)), daemon=True)
+        self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
 
     def cannot_start(self) -> str | None:
@@ -97,21 +99,21 @@ class Watching:
         assert alive or process is None or process.poll() is not None, f"{self.watcher['name']}'s thread ended with its command still running"
         return alive
 
-    def follow(self, argv: list[str]) -> None:
+    def follow(self, argv: list[str], watching: bool = False) -> bool:
         """Runs argv, taking each complete build it prints as the latest report, and the exit code's verdict when it
-        ends having printed none. A build it printed is not replaced by the exit of a run that already reported."""
+        ends having printed none. Return whether a terminated watch command needs a restart."""
         assert argv and all(isinstance(part, str) for part in argv), f"{self.watcher['name']} was asked to run {argv!r}; pass its command"
         env = {**os.environ, **self.watcher["env"]} if "env" in self.watcher else None
         # Started under the lock, so stop either finds the process to end or keeps it from starting at all.
         with self.lock:
             if self.stopping:
-                return
+                return False
             try:
                 process = subprocess.Popen(argv, cwd=self.cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                            stderr=subprocess.STDOUT, env=env, start_new_session=True)
             except OSError as error:
                 self.failure = f"could not start {command_line(argv)}: {error}"
-                return
+                return False
             self.process = process
         assert process.stdout is not None, f"{argv[0]} started without an output pipe; open it with stdout=PIPE"
         output = ""
@@ -129,6 +131,12 @@ class Watching:
         code = process.wait()
         # A watch command that exits is run again, so each run closes its pipe rather than leaving it to the collector.
         process.stdout.close()
+        if watching and code in (-signal.SIGTERM, 128 + signal.SIGTERM):
+            with self.lock:
+                if self.stopping:
+                    return False
+                self.report = None
+                return True
         ended = read_report(self.watcher, output, None if reported else code)
         if ended is not None:
             self.publish(ended)
@@ -136,6 +144,7 @@ class Watching:
             with self.lock:
                 self.unreported = unmatched(self.watcher, argv, output)
         assert process.returncode is not None, f"{argv[0]} has no exit code after wait"
+        return False
 
     def publish(self, report: Report) -> None:
         """Makes report this watcher's latest."""
@@ -191,7 +200,29 @@ class Watching:
         assert process is None or process.poll() is not None, f"{self.watcher['name']} still runs after stop"
 
 
-def is_superseded(watching: Watching, configured: dict[str, Watcher]) -> bool:
+def suite_version(project: Path, configured: dict[str, Watcher]) -> str | None:
+    """The version to run full suites on, if any run in the daemon."""
+    assert project.is_dir(), f"missing project {project}"
+    assert all(w.get("name") for w in configured.values()), "missing watcher name"
+    return fingerprint(project) if any(w.get("baseline") and w.get("argv") for w in configured.values()) else None
+
+
+def outdated_suite(each: Watching, version: str | None) -> bool:
+    """Whether the last full suite started on different files."""
+    assert each.watcher.get("argv"), "expected a watch command"
+    assert version is None or version, "empty fingerprint"
+    return bool(each.watcher.get("baseline")) and each.checked != version
+
+
+def suites_changed(project: Path, watchings: list[Watching]) -> bool:
+    """Never certify a suite that was overtaken by another edit."""
+    version = suite_version(project, {each.key: each.watcher for each in watchings})
+    assert project.is_dir(), f"missing project {project}"
+    assert all(each.thread for each in watchings), f"verification before start in {watchings}"
+    return any(outdated_suite(each, version) for each in watchings)
+
+
+def is_superseded(watching: Watching, configured: dict[str, Watcher], version: str | None) -> bool:
     """Whether watching's watcher runs on what .overwatch.json no longer says: configured, the project's watchers as
     it now configures them by key, gives it other settings, or lacks it though .overwatch.json defined it, since its
     entry was removed, renamed or turned off. Any other watcher no longer found is not, as it keeps running."""
@@ -200,4 +231,4 @@ def is_superseded(watching: Watching, configured: dict[str, Watcher]) -> bool:
     assert watching.watcher.get("argv"), f"{key} runs with no watch command; the daemon runs only watchers with one"
     if key not in configured:
         return watching.watcher["marker"] == OVERRIDE_PATH
-    return configured[key] != watching.watcher
+    return configured[key] != watching.watcher or outdated_suite(watching, version)

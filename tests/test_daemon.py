@@ -41,6 +41,63 @@ class DaemonTests(DaemonCase):
         self.let_it_pass()
         self.assertEqual(eventually(self.summaries, lambda value: value == ["RESULT: PASS"]), ["RESULT: PASS"])
 
+    def save_template(self, verdict: str) -> None:
+        template = self.project / "page.html"
+        template.write_text(verdict)
+        assert template.read_text() == verdict, "template did not save"
+
+    def test_silent_watcher_rechecks_both_verdicts_after_template_edits(self) -> None:
+        self.save_template("FAIL")
+        self.override(argv=[sys.executable, "-c", "import time; time.sleep(60)"],
+                      baseline=[sys.executable, "-c", "from pathlib import Path; print('RESULT:', Path('page.html').read_text())"])
+        self.serving(idle=10)
+        self.assertEqual(self.settled(), ["RESULT: FAIL"])
+        self.save_template("PASS")
+        self.assertEqual(self.settled(), ["RESULT: PASS"])
+        self.save_template("FAIL")
+        self.assertEqual(self.settled(), ["RESULT: FAIL"])
+
+    def test_edit_during_baseline_retries_before_returning_a_verdict(self) -> None:
+        self.save_template("FAIL")
+        self.override(argv=[sys.executable, "-c", "import time; time.sleep(60)"], settle=0.1,
+                      baseline=[sys.executable, "-c", """from pathlib import Path
+template = Path("page.html")
+verdict = template.read_text()
+if verdict == "FAIL":
+    template.write_text("PASS")
+print("RESULT:", verdict)
+"""])
+        self.serving(idle=10)
+        self.assertEqual(self.settled(), ["RESULT: PASS"])
+        self.assertEqual(self.summaries(), ["RESULT: PASS"])
+
+    def test_stop_waits_when_every_baseline_is_overtaken(self) -> None:
+        self.override(argv=[sys.executable, "-c", "import time; time.sleep(60)"], settle=0.1,
+                      baseline=[sys.executable, "-c", """from pathlib import Path
+with Path("page.html").open("a") as page:
+    page.write("new edit")
+print("RESULT: PASS")
+"""])
+        self.serving(idle=10)
+        reply = daemon.ask(self.project, self.data, {"op": "event", "event": self.event("Stop")})
+        self.assertEqual(reply["output"]["decision"], "block")
+        self.assertIn("changed during three checks", reply["output"]["reason"])
+
+    def test_terminated_watcher_restarts_without_a_test_failure(self) -> None:
+        self.watch_with(f"""
+            from pathlib import Path
+            import time
+            marker = Path({str(self.result)!r})
+            if not marker.exists():
+                marker.touch()
+                raise SystemExit(143)
+            print("RESULT: PASS", flush=True)
+            time.sleep(60)
+            """)
+        self.serving(idle=10)
+        self.assertEqual(eventually(self.summaries, bool), ["RESULT: PASS"])
+        self.assertEqual(self.summaries(), ["RESULT: PASS"])
+
     def test_a_second_daemon_for_the_project_returns_at_once(self) -> None:
         self.serving(idle=10)
         second = threading.Thread(target=daemon.serve, args=(self.project, self.data, 60), daemon=True)

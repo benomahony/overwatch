@@ -32,6 +32,8 @@ jobs:
 
       - name: Test the hooks, spread across the runner's cores
         run: uv run --no-project --python python3 --with pytest==9.2.0 --with pytest-xdist==3.9.0 python -m pytest -n auto -p no:cacheprovider tests
+      - name: Check nested Python edits with the configured watcher
+        run: python3 tests/python_watcher.py
 
       - name: Test the integrations against fake hosts
         run: node --test tests/test_check.mjs tests/test_integrations.mjs tests/test_model_*.mjs tests/test_integration_contract.mjs

@@ -170,8 +170,16 @@ HeadMoves ==
     /\ UNCHANGED <<truth, busy, installed, produced, consumed, report, wasFailing, outbox,
                    told, flush, turn, toldThisTurn, promptQueued, knows, edited>>
 
+(* A watcher can miss an edit, including one made during a run.
+   Comparing the last start with head still schedules verification. *)
+LoseEvent ==
+    /\ quiet /\ start < head /\ quiet' = FALSE
+    /\ UNCHANGED <<truth, head, based, busy, start, installed, produced, consumed,
+                   pending, report, baseline, wasFailing, outbox, told, flush, turn,
+                   toldThisTurn, promptQueued, knows, elapsed, edited, touched, own>>
+
 QuietElapses ==
-    /\ quiet /\ installed
+    /\ (quiet \/ start < head) /\ installed
     /\ quiet' = FALSE /\ busy' = TRUE /\ start' = head /\ elapsed' = 0
     /\ UNCHANGED <<truth, head, based, installed, produced, consumed, pending,
                    report, baseline, wasFailing, outbox, told, flush, turn,
@@ -257,14 +265,16 @@ TurnCompletes ==
 Next chooses an enabled transition. Spec permits stuttering and requires
 weak fairness for the listed progress actions; this does not impose deadlines.
 *)
-Next == Edit \/ OutsideEdit \/ HeadMoves \/ QuietElapses \/ Tick \/ RunEnds \/ TimesOut
-        \/ ReadResults \/ Flush \/ TurnStarts \/ TurnCompletes
+VerifiedCompletion == report.known /\ report.at = head /\ TurnCompletes
+
+Next == LoseEvent \/ Edit \/ OutsideEdit \/ HeadMoves \/ QuietElapses \/ Tick \/ RunEnds \/ TimesOut
+        \/ ReadResults \/ Flush \/ TurnStarts \/ VerifiedCompletion
 
 Spec ==
     /\ Init /\ [][Next]_vars
     /\ WF_vars(QuietElapses) /\ WF_vars(Tick) /\ WF_vars(TimesOut)
     /\ WF_vars(ReadResults) /\ WF_vars(Flush)
-    /\ WF_vars(WokenTurnStarts) /\ WF_vars(TurnCompletes)
+    /\ WF_vars(WokenTurnStarts) /\ WF_vars(VerifiedCompletion)
 
 (* Section: Safety and progress properties
 
@@ -287,6 +297,8 @@ BaselineNeverAbsorbsEdits ==
     baseline.known => baseline.failures = {} \/
         /\ baseline.failures = truth[baseline.at] /\ baseline.at >= based
         /\ \A w \in own : w > baseline.at
+GuardUsesCurrentResult ==
+    [][TurnCompletes => (report.known /\ report.at = head)]_vars
 RunsEnd == busy ~> ~busy
 EveryEditIsChecked == <>[](report.known /\ report.at = head)
 Regressions == truth[head] \ IF baseline.known THEN baseline.failures ELSE truth[based]

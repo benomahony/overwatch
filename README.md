@@ -50,7 +50,7 @@ Changing a running watcher in `.overwatch.json`, its command or any of its setti
 | Language | Project marker | Full run first | Watcher |
 | --- | --- | --- | --- |
 | zig | `build.zig` | the watcher's first build | `zig build -Doptimize=fast test --watch` |
-| python | `pyproject.toml`, with `uv` on `PATH` | `uv run --with pytest --with pytest-testmon pytest --testmon-noselect` | `uv run --with pytest --with pytest-watcher --with pytest-testmon ptw . --testmon` |
+| python | `pyproject.toml`, with `uv` on `PATH` | `uv run --with pytest --with pytest-testmon pytest --testmon-noselect` | `uv run --with pytest --with pytest-watcher --with pytest-testmon ptw . --patterns '**/*.py' --testmon` |
 | python | `pyproject.toml`, with `pytest` on `PATH` | `pytest` | none: reruns the full run after edits |
 | js | `node_modules/.bin/vitest` | the watcher's first run | `npx --no -- vitest watch` |
 | js | `node_modules/.bin/jest` | the watcher's first run | `npx --no -- jest --watchAll` |
@@ -76,6 +76,12 @@ Colour codes are stripped before anything is read, since some tools (deno) print
 When a build fails, overwatch names the failing tests (or compile errors, where the tool prints them on one line, such as Rust's `error[E0308]: mismatched types`) at the top of the agent's report, and the first of them in the status line: `overwatch python ✗ 1 failed, 2 passed in 0.03s: tests/test_add.py::test_add`.
 A report longer than about 8,000 characters keeps its first quarter and the rest from its end, where cargo, go and pytest print what failed and why.
 
+For checks with both a baseline and a watch command, the daemon compares the workspace fingerprint with the one taken before the full suite started.
+If files changed, it replaces that watcher and runs the full suite again, even when the watch command missed an edit.
+This includes tracked and non-ignored untracked files, except untracked testmon databases and Python bytecode caches.
+After three attempts with concurrent changes it reports that verification could not finish.
+Watch-only commands still rely on activity and their settle interval.
+
 Python's watch command runs pytest under `--testmon`, which traces every call, so a wall-clock test, one asserting `took 87ms (limit: 50ms)` or reading `elapsed` or `perf_counter`, can fail in watch mode with nothing wrong in the code.
 Overwatch still reports such a failure, and adds a line saying that testmon slows it.
 To keep timing tests to the full run, mark them, for example with `@pytest.mark.performance`, and give the watch command `-m "not performance"` in `.overwatch.json`:
@@ -83,7 +89,7 @@ To keep timing tests to the full run, mark them, for example with `@pytest.mark.
 ```json
 {
   "watchers": {
-    "python": { "argv": ["uv", "run", "--with", "pytest", "--with", "pytest-watcher", "--with", "pytest-testmon", "ptw", ".", "--testmon", "-m", "not performance"] }
+    "python": { "argv": ["uv", "run", "--with", "pytest", "--with", "pytest-watcher", "--with", "pytest-testmon", "ptw", ".", "--patterns", "**/*.py", "--testmon", "-m", "not performance"] }
   }
 }
 ```

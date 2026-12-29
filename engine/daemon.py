@@ -7,7 +7,8 @@ A watcher with a watch command runs it for the daemon's life, after its full sui
 report is the last complete build the command printed. A watcher with only a full suite is left to the client, which
 reruns it after each change.
 
-A watch command rebuilds on its own after each change it cares about, and says nothing of which files a build read,
+For watchers with a full suite, discovery replaces a watcher started on an older workspace before settling.
+For watch-only tools, a watch command rebuilds on its own after each change it cares about, and says nothing of which files a build read,
 so a report is never stamped with a version. Instead a client asks for settled reports: the daemon starts again each
 watch command that has exited, since it no longer watches, and answers once each watcher's settle time has passed
 since the request with no output from it and no change in its processes or their CPU time, and every watcher has a
@@ -41,8 +42,8 @@ from engine import Event, answer_event, event_from, followed_output, guarded
 from reading import command_line
 from records import Report
 from running import COMMAND_TIMEOUT, TimedOut, run_persistent_checks, timed_out_report
-from watching import Watching, is_superseded
-from workspace import repository_of
+from watching import Watching, suite_version, is_superseded, suites_changed
+from workspace import WorkspaceChanged, repository_of
 
 # How long a daemon waits for its next client before it stops.
 IDLE_SECONDS = 300.0
@@ -165,7 +166,7 @@ class Daemon:
             return {"generation": since, "unchanged": True}
         try:
             reports = self.settle(restart=False)
-        except ConfigurationError as error:
+        except (ConfigurationError, WorkspaceChanged) as error:
             return {"error": str(error)}
         output = guarded(lambda: followed_output(event, self.root, reports, self.project))
         assert isinstance(output, dict), f"following {event.session_id} gave {output!r}, not hook output"
@@ -223,7 +224,8 @@ class Daemon:
         assert self.project.is_dir(), f"the daemon's project {self.project} is no longer a directory"
         with self.finding:
             configured = {key_of(watcher["name"], watcher.get("dir")): watcher for watcher in find_watchers(self.project)}
-            changed = [each for each in self.watchings if is_superseded(each, configured)]
+            version = suite_version(self.project, configured)
+            changed = [each for each in self.watchings if is_superseded(each, configured, version)]
             for each in changed:
                 each.stop()
                 self.retired += each.published()
@@ -231,10 +233,11 @@ class Daemon:
             known = {each.key for each in kept}
             found = [Watching(watcher, self.project) for key, watcher in configured.items() if watcher.get("argv") and key not in known]
             for each in found:
+                each.checked = version
                 each.start()
             # A new list, so a reply reading the old one meanwhile sees each watcher once.
             self.watchings = [*kept, *found]
-            stale = [each.watcher["name"] for each in self.watchings if is_superseded(each, configured)]
+            stale = [each.watcher["name"] for each in self.watchings if is_superseded(each, configured, version)]
             assert not stale, f"{self.project} runs {stale} on settings .overwatch.json no longer gives them"
         keys = {each.key for each in self.watchings}
         assert len(keys) == len(self.watchings), f"{self.project} has watchers {sorted(keys)} more than once; add each key once"
@@ -285,7 +288,7 @@ class Daemon:
         assert self.project.is_dir(), f"the daemon's project {self.project} is no longer a directory"
         try:
             reports = self.settle(restart)
-        except ConfigurationError as error:
+        except (ConfigurationError, WorkspaceChanged) as error:
             return {"error": str(error)}
         # settle gives one report for each watcher it waited for; another client may have changed the list since.
         reply = reports_reply(reports, len(reports))
@@ -299,7 +302,7 @@ class Daemon:
         try:
             watchers = find_watchers(self.project)
             reports = run_persistent_checks(self.project, watchers, self.root, self.settle)
-        except ConfigurationError as error:
+        except (ConfigurationError, WorkspaceChanged) as error:
             return {"error": str(error)}
         reply = reports_reply(reports, len(watchers))
         assert len(reports) <= len(watchers), f"{len(reports)} reports from {len(watchers)} checks; give one each at most"
@@ -311,6 +314,18 @@ class Daemon:
         model's TimesOut gives; ConfigurationError when the project's watchers can no longer be read or one could not
         start. restart starts again each watch command that has exited."""
         asked = time.monotonic()
+        assert self.project.is_dir(), f"missing project {self.project}"
+        for _ in range(3):
+            watchings, timed_out = self.settle_once(restart, asked)
+            if watchings == self.watchings and not suites_changed(self.project, watchings):
+                reports = self.latest_reports(watchings, timed_out)
+                assert len(reports) == len(watchings), f"settled with {len(reports)} reports from {len(watchings)} watchers"
+                return reports
+        raise WorkspaceChanged(f"Workspace {self.project} changed during three checks. Retry after edits stop.")
+
+    def settle_once(self, restart: bool, asked: float) -> tuple[list[Watching], set[int]]:
+        """Wait for one workspace version, preserving the request deadline across retries."""
+        assert asked <= time.monotonic(), f"future check request at {asked}"
         failure = self.discover_quietly()
         if failure is not None:
             raise ConfigurationError(failure)
@@ -323,9 +338,7 @@ class Daemon:
         failures = [failure for failure in (each.cannot_start() or each.gave_no_report() for each in watchings) if failure is not None]
         if failures:
             raise ConfigurationError("; ".join(failures))
-        reports = self.latest_reports(watchings, timed_out)
-        assert len(reports) == len(watchings), f"settled with {len(reports)} reports from {len(watchings)} watchers"
-        return reports
+        return watchings, timed_out
 
     def wait_until_settled(self, watchings: list[Watching], asked: float) -> set[int]:
         """The indexes in watchings of those that outlived their timeout from asked, once every other one has been
@@ -347,6 +360,9 @@ class Daemon:
             self.asked = now = time.monotonic()
             settled, timed_out = set(), set()
             for index, each in enumerate(watchings):
+                if each.stopping:
+                    settled.add(index)
+                    continue
                 activity = each.activity()
                 if activity != seen[index]:
                     seen[index], inactive_since[index] = activity, now

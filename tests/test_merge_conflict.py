@@ -41,6 +41,13 @@ def make_directory(path: Path) -> None:
 
 
 class MergeConflictTests(CodexHook):
+    def test_testmon_cache_is_not_an_edit_unless_tracked(self) -> None:
+        before = workspace.fingerprint(self.cwd)
+        write(self.cwd / ".testmondata", "cache")
+        self.assertEqual(workspace.fingerprint(self.cwd), before)
+        self.git("add", "-f", ".testmondata")
+        self.assertNotEqual(workspace.fingerprint(self.cwd), before)
+
     def merge(self, *args: str) -> None:
         """Runs a git command that leaves a conflicted merge in the project, which exits 1 by design."""
         subprocess.run(["git", "-c", "user.email=dev@example.com", "-c", "user.name=dev", *args],

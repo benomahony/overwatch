@@ -34,7 +34,7 @@ from records import TIMED_OUT, Checking, Event, Read, First, Report, Session, Se
 from sessions import in_data, load_state, locked, save_state, state_path, touched_path, write_log
 from running import run_persistent_checks
 from messages import context_output, environment_message, failure_message, failure_status, gate_reason, is_regression, known_failures, recovery_message, report_key, status_part
-from workspace import commit_of, fingerprint, is_committed, repository_of
+from workspace import WorkspaceChanged, commit_of, fingerprint, is_committed, repository_of
 from discovery import ConfigurationError, find_watchers, key_of, read_override
 
 
@@ -436,7 +436,15 @@ def answer_event(event: Event, root: Path, settled: Settled, repository: Path) -
     settled giving its watchers' settled reports, or the system message for the problem that stopped it."""
     assert root.is_absolute() and repository.is_absolute(), f"answer_event was given data directory {root} and repository {repository}; resolve both"
     assert callable(settled), f"answer_event was given {type(settled).__name__} for the settled reports; pass the daemon's"
-    return guarded(lambda: process_event(event, root, settled, repository))
+    try:
+        return guarded(lambda: process_event(event, root, settled, repository))
+    except WorkspaceChanged as error:
+        if event.hook_event_name == "Stop":
+            return {"decision": "block", "reason": str(error)}
+        if event.hook_event_name == "PreToolUse":
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                           "permissionDecisionReason": str(error)}}
+        return {"systemMessage": f"overwatch: {error}"}
 
 
 def main() -> None:

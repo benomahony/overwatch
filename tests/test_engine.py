@@ -171,10 +171,12 @@ class CodexHookTests(CodexHook):
         self.send_hook("SessionStart", source="startup")
         write(result, "RESULT: FAIL", "RESULT: PASS")
         self.send_hook("PostToolUse")
+        self.assertTrue(list(self.data.glob("*/*.log")))
 
         write(result, "RESULT: PASS", "RESULT: FAIL")
         recovered, _ = self.send_hook("PostToolUse", tool_name="apply_patch")
         self.assertIn("green again", recovered["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(list(self.data.glob("*/*.log")), [])
         self.assertEqual(read(count), "3")
 
         stopped, _ = self.send_hook("Stop", stop_hook_active=False)

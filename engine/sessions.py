@@ -92,6 +92,9 @@ def save_state(session: Session, state: State) -> None:
     process can name or read, in the same directory, and removing that file if the write fails. The state file is
     overwatch's own cache, which only overwatch reads and which it rebuilds by rerunning the checks, so replacing it
     loses nothing the user made. session comes from locked(), so this process holds its lock."""
+    for report in state.reports:
+        if not report.failed and not report.environment:
+            log_path(session, report).unlink(missing_ok=True)
     value = state_json(state)
     text = json.dumps({"digest": digest_of(value), "state": value})
     with tempfile.NamedTemporaryFile("w", dir=session.state.parent, prefix=f"{session.state.stem}.", suffix=".tmp", delete=False) as handle:
@@ -120,7 +123,8 @@ def write_log(session: Session, report: Report, prefix: str = "") -> Path:
     are overwatch's own cache of output a rerun reproduces, so replacing that check's earlier log loses nothing the
     user made. session comes from locked(), so this process holds its lock and no other is writing there."""
     log = log_path(session, report, prefix)
-    log.write_text(report.text)
-    assert log.read_text() == report.text, f"{log} does not hold {report.name}'s output as given; write it whole"
+    label = "Historical session baseline (not the current check)\n" if prefix == "baseline-" else ""
+    log.write_text(label + report.text)
+    assert log.read_text() == label + report.text, f"{log} does not hold {report.name}'s output as given; write it whole"
     assert log.parent == session.logs, f"wrote {report.name}'s output to {log}, outside {session.logs}"
     return log

@@ -44,6 +44,10 @@ The snapshots and counters in a replay are observed through the host's actual ca
 
 ## Checked properties and assumptions
 
+The result layer permits a watcher to lose an edit notification (`LoseEvent`).
+A difference between the last run start and the workspace version still enables verification.
+`VerifiedCompletion` waits for a known result at the current version before deciding whether to guard the turn.
+
 The result layer checks result ordering, correspondence to a checked version, baseline isolation, eventual check completion, and eventual reporting of regressions.
 It also checks that the version a session saves as checked is always one its suites ran on, and that a suite runs on every edit however the follower's reads and the hooks' reads interleave.
 

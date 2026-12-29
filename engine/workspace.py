@@ -23,13 +23,19 @@ GIT_TIMEOUT = 5
 FINGERPRINT_BYTES = 20
 
 
+class WorkspaceChanged(Exception):
+    """The workspace did not stay stable long enough to verify a guarded action."""
+
+
 def workspace_files(cwd: Path) -> list[Path]:
-    """Every file git would track in cwd, a repository repository_of found, each once, although git lists a file that
+    """Every tracked file and non-ignored input outside generated Python caches in cwd, a repository repository_of found, each once, although git lists a file that
     a merge left in conflict once for each stage of the index; or ConfigurationError saying why git could not list
     them."""
     try:
         result = subprocess.run(
-            ["git", "ls-files", "-co", "--exclude-standard", "-z"],
+            ["git", "ls-files", "-co", "--exclude-standard", "-z",
+             "--exclude=.testmondata", "--exclude=.testmondata-wal", "--exclude=.testmondata-shm",
+             "--exclude=.testmondata-journal", "--exclude=__pycache__/"],
             cwd=cwd,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
