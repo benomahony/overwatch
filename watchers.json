@@ -25,7 +25,7 @@
       "name": "python",
       "marker": "pyproject.toml",
       "requires": "uv",
-      "argv": ["uv", "run", "--with", "pytest", "--with", "pytest-watcher", "--with", "pytest-testmon", "ptw", ".", "--patterns", "**/*.py", "--testmon"],
+      "argv": ["uv", "run", "--with", "pytest", "--with", "pytest-watcher", "--with", "watchdog<7", "--with", "pytest-testmon", "ptw", ".", "--patterns", "**/*.py", "--testmon"],
       "baseline": ["uv", "run", "--with", "pytest", "--with", "pytest-testmon", "pytest", "--testmon-noselect"],
       "summary": "^=+ .+ in \\d+(?:\\.\\d+)?s(?: \\([^)]*\\))? =+$",
       "failed": "\\b(?:failed|errors?)\\b",

@@ -9,7 +9,7 @@
 | Language | Project marker | Full run first | Watcher |
 | --- | --- | --- | --- |
 | zig | `build.zig` | the watcher's first build | `zig build -Doptimize=fast test --watch` |
-| python | `pyproject.toml`, with `uv` on `PATH` | `uv run --with pytest --with pytest-testmon pytest --testmon-noselect` | `uv run --with pytest --with pytest-watcher --with pytest-testmon ptw . --patterns '**/*.py' --testmon` |
+| python | `pyproject.toml`, with `uv` on `PATH` | `uv run --with pytest --with pytest-testmon pytest --testmon-noselect` | `uv run --with pytest --with pytest-watcher --with 'watchdog<7' --with pytest-testmon ptw . --patterns '**/*.py' --testmon` |
 | python | `pyproject.toml`, with `pytest` on `PATH` | `pytest` | none: reruns the full run after edits |
 | js | `node_modules/.bin/vitest` | the watcher's first run | `npx --no -- vitest watch` |
 | js | `node_modules/.bin/jest` | the watcher's first run | `npx --no -- jest --watchAll` |
@@ -46,6 +46,9 @@ It uses paths, sizes and modification times, with file contents for `.overwatch.
 If edits overtake three attempts, completion and protected actions wait for another check, and the refusal names the files that changed.
 A check that writes a file git neither tracks nor ignores, such as a coverage report, changes the workspace each time it runs, so add what it writes to `.gitignore`.
 
+Python's watch command keeps watchdog, which tells pytest-watcher of each save, below version 7: on Linux, 7.1.1 given `.` misses every save in a subdirectory.
+Keep `watchdog<7` in a watch command of your own that gives `ptw` a `.`.
+
 Python's watch command runs pytest under `--testmon`, which traces every call, so a wall-clock test, one asserting `took 87ms (limit: 50ms)` or reading `elapsed` or `perf_counter`, can fail in watch mode with nothing wrong in the code.
 Overwatch still reports such a failure, and adds a line saying that testmon slows it.
 To keep timing tests to the full run, mark them, for example with `@pytest.mark.performance`, and give the watch command `-m "not performance"` in `.overwatch.json`:
@@ -53,7 +56,7 @@ To keep timing tests to the full run, mark them, for example with `@pytest.mark.
 ```json
 {
   "watchers": {
-    "python": { "argv": ["uv", "run", "--with", "pytest", "--with", "pytest-watcher", "--with", "pytest-testmon", "ptw", ".", "--patterns", "**/*.py", "--testmon", "-m", "not performance"] }
+    "python": { "argv": ["uv", "run", "--with", "pytest", "--with", "pytest-watcher", "--with", "watchdog<7", "--with", "pytest-testmon", "ptw", ".", "--patterns", "**/*.py", "--testmon", "-m", "not performance"] }
   }
 }
 ```
