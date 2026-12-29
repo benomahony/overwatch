@@ -14,8 +14,9 @@ import tempfile
 import time
 import unittest
 
-# How long a stopped daemon may take to exit before cleanup removes its directory.
-EXIT_SECONDS = 5.0
+# How long a stopped daemon may take to exit before cleanup removes its directory. It gives each of its watchers
+# TERMINATE_GRACE seconds to stop before it kills it, one after the other.
+EXIT_SECONDS = 15.0
 TICK_SECONDS = 0.05
 
 

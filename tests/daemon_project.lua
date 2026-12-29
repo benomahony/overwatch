@@ -98,7 +98,8 @@ function M:stop_daemon()
   local pid = self:daemon_pid()
   assert(pid ~= nil, ('no daemon runs for %s'):format(self.dir))
   vim.uv.kill(pid, 'sigterm')
-  local gone = vim.wait(5000, function() return #vim.fn.glob(self.data .. '/daemon-*.sock', false, true) == 0 end, 20)
+  -- The daemon gives each watcher three seconds to stop before it kills it, one after the other.
+  local gone = vim.wait(15000, function() return #vim.fn.glob(self.data .. '/daemon-*.sock', false, true) == 0 end, 20)
   assert(gone, ('the daemon %d for %s kept its socket'):format(pid, self.dir))
 end
 
