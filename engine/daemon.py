@@ -39,10 +39,9 @@ from asking import latest
 from client import ask, data_root, engine_version, is_outdated, socket_path, try_exclusive
 from protocol import FOLLOW_SECONDS, Server, reports_reply, waiting_problem
 from engine import Event, answer_event, event_from, followed_output, guarded
-from reading import command_line
 from records import Report
-from running import COMMAND_TIMEOUT, TimedOut, run_persistent_checks, timed_out_report
-from watching import Watching, suite_version, is_superseded, suites_changed
+from running import COMMAND_TIMEOUT, run_persistent_checks
+from watching import Watching, latest_reports, suite_version, is_superseded, suites_changed
 from workspace import WorkspaceChanged, repository_of
 
 # How long a daemon waits for its next client before it stops.
@@ -200,20 +199,9 @@ class Daemon:
         """Each of watchings' latest report, leaving out those with none yet, and a timeout report for each index
         in timed_out, as a reply to a client."""
         assert timed_out <= set(range(len(watchings))), f"timed out indexes {sorted(timed_out)} are not among {len(watchings)} watchers"
-        reports = self.latest_reports(watchings, timed_out)
+        reports = latest_reports(watchings, timed_out)
         assert len(reports) <= len(watchings), f"{len(reports)} reports from {len(watchings)} watchers; give one each at most"
         return reports_reply(reports, len(watchings))
-
-    def latest_reports(self, watchings: list[Watching], timed_out: set[int]) -> list[Report]:
-        """Each of watchings' latest report, leaving out those with none yet, and a timeout report for each index
-        in timed_out."""
-        assert timed_out <= set(range(len(watchings))), f"timed out indexes {sorted(timed_out)} are not among {len(watchings)} watchers"
-        latest = [timed_out_report(each.watcher, command_line(each.watcher["argv"]),
-                                   TimedOut(command_line(each.watcher["argv"]), seconds_of(each.watcher, "timeout", COMMAND_TIMEOUT), ""))
-                  if index in timed_out else each.latest() for index, each in enumerate(watchings)]
-        reports = [report for report in latest if report is not None]
-        assert len(reports) <= len(watchings), f"{len(reports)} reports from {len(watchings)} watchers; give one each at most"
-        return reports
 
     def discover(self) -> None:
         """Searches the project for its watchers afresh and starts each with a watch command the daemon lacks, so one
@@ -318,7 +306,7 @@ class Daemon:
         for _ in range(3):
             watchings, timed_out = self.settle_once(restart, asked)
             if watchings == self.watchings and not suites_changed(self.project, watchings):
-                reports = self.latest_reports(watchings, timed_out)
+                reports = latest_reports(watchings, timed_out)
                 assert len(reports) == len(watchings), f"settled with {len(reports)} reports from {len(watchings)} watchers"
                 return reports
         raise WorkspaceChanged(f"Workspace {self.project} changed during three checks. Retry after edits stop.")

@@ -12,10 +12,10 @@ import subprocess
 import threading
 
 from workspace import fingerprint
-from discovery import OVERRIDE_PATH, ConfigurationError, Watcher, key_of, subproject
+from discovery import OVERRIDE_PATH, ConfigurationError, Watcher, key_of, seconds_of, subproject
 from reading import command_line, last_build, read_report
 from records import Report
-from running import TERMINATE_GRACE, signal_session, unmatched
+from running import COMMAND_TIMEOUT, TimedOut, timed_out_report, TERMINATE_GRACE, signal_session, unmatched
 
 READ_CHUNK = 65_536
 
@@ -232,3 +232,15 @@ def is_superseded(watching: Watching, configured: dict[str, Watcher], version: s
     if key not in configured:
         return watching.watcher["marker"] == OVERRIDE_PATH
     return configured[key] != watching.watcher or outdated_suite(watching, version)
+
+
+def latest_reports(watchings: list[Watching], timed_out: set[int]) -> list[Report]:
+    """Each of watchings' latest report, leaving out those with none yet, and a timeout report for each index
+    in timed_out."""
+    assert timed_out <= set(range(len(watchings))), f"timed out indexes {sorted(timed_out)} are not among {len(watchings)} watchers"
+    latest = [timed_out_report(each.watcher, command_line(each.watcher["argv"]),
+                               TimedOut(command_line(each.watcher["argv"]), seconds_of(each.watcher, "timeout", COMMAND_TIMEOUT), ""))
+              if index in timed_out else each.latest() for index, each in enumerate(watchings)]
+    reports = [report for report in latest if report is not None]
+    assert len(reports) <= len(watchings), f"{len(reports)} reports from {len(watchings)} watchers; give one each at most"
+    return reports

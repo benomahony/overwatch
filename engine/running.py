@@ -12,6 +12,7 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from messages import report_key
 from records import TIMED_OUT, Report, Settled
 from unix import output_selector, read_available
 from reading import ANSI, command_for, command_line, read_report, reads_runs, run_ends
@@ -201,3 +202,13 @@ def run_persistent_checks(cwd: Path, watchers: list[Watcher], data: Path, settle
     reports.extend(run_checks(cwd, transient))
     assert all(isinstance(report, Report) for report in reports), f"daemon/check reports {reports!r} must all be Report values"
     return reports
+
+
+def merged_reports(followed: list[Report], saved: tuple[Report, ...]) -> list[Report]:
+    """The reports a follower read takes: followed, from the daemon, and the saved report of each watcher the daemon
+    does not run, which only a hook reruns."""
+    assert len({report_key(report) for report in followed}) == len(followed), f"the daemon gave {[report.name for report in followed]}, one watcher twice"
+    keys = {report_key(report) for report in followed}
+    merged = [*followed, *(report for report in saved if report_key(report) not in keys)]
+    assert merged[:len(followed)] == followed, f"merged reports {[report.name for report in merged]} dropped the daemon's {[report.name for report in followed]}"
+    return merged

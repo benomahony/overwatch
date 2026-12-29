@@ -32,7 +32,7 @@ from gating import PolicyError, brings_in_files, protected_checks, read_gate, to
 from triage import InventoryError, parse_check, parse_inventory
 from records import TIMED_OUT, Checking, Event, Read, First, Report, Session, Settled, State, Step, digest_of
 from sessions import in_data, load_state, locked, save_state, state_path, touched_path, write_log
-from running import run_persistent_checks
+from running import merged_reports, run_persistent_checks
 from messages import context_output, environment_message, failure_message, failure_status, gate_reason, is_regression, known_failures, recovery_message, report_key, status_part
 from workspace import WorkspaceChanged, commit_of, fingerprint, is_committed, repository_of
 from discovery import ConfigurationError, find_watchers, key_of, read_override
@@ -314,16 +314,6 @@ def checked_state(session: Session, cwd: Path, checking: Checking = Checking()) 
     assert should_run or followed is not None or current.reports == old.reports, f"unchanged workspace {cwd} got new reports; reuse the saved ones"
     assert not carried or current.fingerprint == old.fingerprint, f"a follower marked {cwd} checked for checks it carried over; keep their fingerprint"
     return Read(old, current, edited)
-
-
-def merged_reports(followed: list[Report], saved: tuple[Report, ...]) -> list[Report]:
-    """The reports a follower read takes: followed, from the daemon, and the saved report of each watcher the daemon
-    does not run, which only a hook reruns."""
-    assert len({report_key(report) for report in followed}) == len(followed), f"the daemon gave {[report.name for report in followed]}, one watcher twice"
-    keys = {report_key(report) for report in followed}
-    merged = [*followed, *(report for report in saved if report_key(report) not in keys)]
-    assert merged[:len(followed)] == followed, f"merged reports {[report.name for report in merged]} dropped the daemon's {[report.name for report in followed]}"
-    return merged
 
 
 def report_output(event: Event, read: Read, session: Session) -> dict[str, Any]:
