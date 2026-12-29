@@ -184,9 +184,17 @@ def failing_suffix(failures: tuple[str, ...]) -> str:
     return suffix
 
 
+def status_detail(report: Report) -> str:
+    """What a status line says of one check after its name and mark: its summary bare, and its first failure."""
+    detail = f"{SUMMARY_DECORATION.sub('', report.summary)}{failing_suffix(report.failures)}"
+    assert "\n" not in detail, f"status detail {detail!r} takes several lines; a summary is one"
+    assert not report.failures or report.failures[0] in detail, f"status detail {detail!r} does not name {report.failures[0]}"
+    return detail
+
+
 def status_part(report: Report) -> str:
-    """One check's part of a status line: its name, a tick or a cross, its summary bare, and its first failure."""
-    part = f"{report.name} {'✗' if report.failed else '✓'} {SUMMARY_DECORATION.sub('', report.summary)}{failing_suffix(report.failures)}"
+    """One check's part of a status line: its name, a tick or a cross, and its status_detail."""
+    part = f"{report.name} {'✗' if report.failed else '✓'} {status_detail(report)}"
     assert part.startswith(f"{report.name} "), f"status part {part!r} does not start with {report.name}"
     assert part[len(report.name) + 1] == ('✗' if report.failed else '✓'), f"status part {part!r} marks {report.name} as failed {not report.failed}"
     return part

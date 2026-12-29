@@ -14,6 +14,9 @@ import './ts-modules.mjs'
 const { register } = await import('../../hooks/register.ts')
 const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '')
 const SETTLED_TURNS = 5
+/** The elements the status line is drawn with, each here the text it holds: the checks in a Box set apart by dots. */
+const ELEMENTS = { Box: children => children.filter(Boolean).join(' · '), Text: children => children.join('') }
+globalThis.h = (element, _props, children) => element(children)
 
 /** argv run to its end in env, as $.process.run runs it; argv[0] is found on env's PATH. */
 function run(argv, init, env) {
@@ -49,6 +52,7 @@ function claudeCode(seen) {
     'turn.start': e => ({ turnId: e.turnId }),
     'turn.complete': e => { seen.completions += 1; return { text: e.answer } },
     'session.end': e => ({ sessionId: e.sessionId }),
+    'ui.render': () => '',
   }
 }
 
@@ -68,7 +72,7 @@ function engineOf(project, session, seen, env) {
       append: async ({ message }) => { seen.messages.push(message.content.map(part => part.text).join('')) },
     },
     prompt: { submit: async ({ text }) => { seen.prompts.push(text); return { text } } },
-    ui: { status: text => { seen.status = text }, toast: text => { seen.toasts.push(text) }, log: () => {} },
+    ui: { status: text => { seen.status = text }, invalidate: () => { void tracked(seen.draw()) }, resolve: () => ELEMENTS, toast: text => { seen.toasts.push(text) }, log: () => {} },
     clock: {
       after: (ms, fn) => { const timer = { ms, fn, cancelled: false }; seen.timers.push(timer); return { cancel: () => { timer.cancelled = true } } },
       sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
@@ -79,7 +83,7 @@ function engineOf(project, session, seen, env) {
 /** The plugin registered afresh on $, and how to fire its hooks as Claude Code does and wait for what they start. */
 function hookChain($, seen) {
   const hooks = new Map()
-  register((name, hook) => {
+  register((name, matcher, hook = matcher) => {
     const entry = { hook, caught: undefined }
     hooks.set(name, entry)
     return { catch(handler) { entry.caught = handler; return this } }
@@ -114,6 +118,7 @@ function hookChain($, seen) {
     await settled()
     return result
   }
+  seen.draw = async () => { seen.status = await fire('ui.render', { component: 'StatusLine' }) || undefined }
   return { fire, fireSettled, settled }
 }
 
@@ -143,7 +148,7 @@ function lifecycle(project, session, seen, { fire, fireSettled, settled }) {
   assert(typeof fireSettled === 'function', `lifecycle was given ${typeof fireSettled} to fire hooks with`)
   const startTurn = (text, fired = fire) => fired('turn.start', { text, turnId: 'contract' })
   return {
-    start: () => fireSettled('session.start', { cwd: project, surface: 'terminal', isInteractive: true }),
+    start: () => seen.draw().then(() => fireSettled('session.start', { cwd: project, surface: 'terminal', isInteractive: true })),
     // A result is read once the engine has answered the edit's PostToolUse, which waits for the check.
     read: () => fireSettled('tool.call', { tool: 'Edit', file_path: `${project}/build.zig`, old_string: 'a', new_string: 'b' }),
     readOnPrompt: () => startTurn('a person asks again', fireSettled),
@@ -158,7 +163,7 @@ function lifecycle(project, session, seen, { fire, fireSettled, settled }) {
       for (const timer of due) timer.fn()
       await settled()
     },
-    close: () => fire('session.end', { reason: 'prompt_input_exit', sessionId: session.id, resume: { id: session.id } }),
+    close: () => fireSettled('session.end', { reason: 'prompt_input_exit', sessionId: session.id, resume: { id: session.id } }),
     observation: () => {
       assert.deepEqual(seen.toasts, [], 'overwatch told the person of a problem')
       const wakes = seen.prompts.filter(text => text.includes('failed after the latest change')).length

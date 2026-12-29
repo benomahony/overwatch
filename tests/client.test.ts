@@ -34,6 +34,7 @@ function session(on: On, ran: Ran, fails: Fails = () => false) {
   })
   on('session.id', () => ({ value: 's1' }))
   on('ui.status', () => ({ value: undefined }))
+  on('ui.invalidate', () => ({ value: undefined }))
   on('ui.toast', ($, e) => { toasts.push(e.text); return { value: undefined } })
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.end', ($, e) => ({ sessionId: e.sessionId }))

@@ -6,6 +6,7 @@
 import type { EngineInterface } from 'claude-code'
 import { assert } from './assert'
 import type { Link, State } from './state'
+import type { Check } from './status'
 
 /** The longest an event may wait for its answer: the fetch's own limit, ten minutes, which covers a check's. */
 export const ASK_MS = 600_000
@@ -19,7 +20,7 @@ export type Output = {
   decision?: string
   reason?: string
   hookSpecificOutput?: { additionalContext?: string; permissionDecision?: string; permissionDecisionReason?: string }
-  overwatch?: { status: string | null; guarded: boolean; waking: boolean; signature?: string | null }
+  overwatch?: { status: string | null; checks: Check[]; guarded: boolean; waking: boolean; signature?: string | null }
 }
 
 /** The daemon of the git repository holding cwd, started when none runs; undefined outside one; why not, when it cannot be reached. */

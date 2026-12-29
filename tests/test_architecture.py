@@ -25,9 +25,9 @@ CLIENT_MODULES = {"__future__", "fcntl", "hashlib", "json", "os", "signal", "soc
 # A call the Claude Code plugin makes on $, the runtime that is its only way to reach anything outside itself.
 ENGINE_CALL = re.compile(r"\$\.(\w+)\.(\w+)")
 # What the Claude Code plugin may ask of its runtime: connect to the daemon and ask it over its socket, and tell the
-# agent and the person what it answers. Starting a watcher, or reading a project's files, is the daemon's.
+# agent and the person what it answers, drawing the terminal's status line. Starting a watcher, or reading a project's files, is the daemon's.
 CLAUDE_CALLS = {"clock.after", "clock.sleep", "http.fetch", "plugin.root", "process.run", "prompt.submit", "session.append",
-                "session.cwd", "session.id", "ui.status", "ui.toast"}
+                "session.cwd", "session.id", "ui.invalidate", "ui.resolve", "ui.status", "ui.toast"}
 # A Python script the Claude Code plugin names in the plugin's engine directory.
 ENGINE_SCRIPT = re.compile(r"/engine/([\w-]+\.py)")
 # A file the engine reads to find a project's watchers, which only the daemon may read.

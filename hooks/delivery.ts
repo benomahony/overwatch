@@ -6,6 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import { assert } from './assert'
 import type { Output } from './daemon'
 import type { State } from './state'
+import { show } from './status'
 
 /** How long the session waits for the rest of a burst of answers before it tells the agent of them. */
 export const QUIET_MS = 400
@@ -19,7 +20,7 @@ export const QUIET_MS = 400
 export function take($: EngineInterface, state: State, output: Output) {
   assert(output !== null && typeof output === 'object', `take was given ${String(output)}; pass the engine's hook output`)
   const report = output.overwatch
-  if (report !== undefined) $.ui.status(report.status ?? undefined)
+  if (report !== undefined) show($, state, report)
   else if (output.systemMessage !== undefined) $.ui.toast(output.systemMessage)
   const signature = report?.signature ?? null
   const waiting = state.outbox.length

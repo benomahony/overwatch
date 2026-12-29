@@ -65,7 +65,8 @@ class ScriptedDaemon {
   report(waking = false) {
     const names = this.failing().map(check => check.name)
     assert(typeof waking === 'boolean', `waking ${String(waking)} must be true or false`)
-    const report = { status: names.length > 0 ? `overwatch: ${names.join(', ')} failing` : 'overwatch: passing', guarded: names.length > 0, waking }
+    const checks = this.checks.filter(check => check.report !== undefined).map(check => ({ name: check.name, failed: check.report !== check.passing, detail: check.report!.trim() }))
+    const report = { status: names.length > 0 ? `Overwatch: ${names.join(', ')} failing` : 'Overwatch: passing', checks, guarded: names.length > 0, waking }
     assert(report.guarded === names.length > 0, `the report ${JSON.stringify(report)} disagrees with failing ${names}`)
     return report
   }
@@ -154,6 +155,7 @@ export function gatingProject(on: On, options: ProjectOptions = {}) {
   const clock = mock.clock(on)
   const calls: string[] = []
   const prompts: string[] = []
+  const statuses: (string | undefined)[] = []
   const zanity: Check = { name: 'zanity', passing: ZANITY_CLEAN, output: 'zanity: 0 errors and 29 warnings in 1 of 1 files\n', report: undefined }
   const zig: Check = { name: 'zig', passing: ZIG_PASSING, output: 'Build Summary: 2/3 steps succeeded (1 failed); 0/1 tests passed (1 failed)\n', report: undefined }
   const daemon = new ScriptedDaemon(withZig ? [zig, zanity] : [zanity], clock)
@@ -169,7 +171,8 @@ export function gatingProject(on: On, options: ProjectOptions = {}) {
     return { value: { status: 200, ok: true, headers: { 'content-type': 'application/json' }, text: JSON.stringify(reply) } }
   })
   on('session.id', () => ({ value: 's1' }))
-  on('ui.status', () => ({ value: undefined }))
+  on('ui.status', ($, e) => { statuses.push(e.text); return { value: undefined } })
+  on('ui.invalidate', () => ({ value: undefined }))
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/repo' }))
   on('session.end', ($, e) => { daemon.isEnded = true; return { sessionId: e.sessionId } })
@@ -181,5 +184,5 @@ export function gatingProject(on: On, options: ProjectOptions = {}) {
   const setReport = (report: string) => { zanity.output = report; daemon.reportLater(zanity) }
   const setZigReport = (report: string) => { zig.output = report; daemon.reportLater(zig) }
   const repair = () => setReport(ZANITY_CLEAN)
-  return { clock, calls, prompts, events: daemon.events, setReport, setZigReport, repair }
+  return { clock, calls, prompts, statuses, events: daemon.events, setReport, setZigReport, repair }
 }

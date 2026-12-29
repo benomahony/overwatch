@@ -10,6 +10,7 @@ With Claude Code:
 - **Running turn:** the failure joins that turn, read at the agent's next step.
 - **Back to green:** the agent is told during a turn; otherwise the status line shows it.
 - The status line always shows the latest result, for example `overwatch zig ✓ 4/4 steps succeeded; 48/48 tests passed`.
+  In a Claude Code terminal a passing check has a green tick, a failing one is red and comes first, and long results wrap.
 
 With Codex, overwatch runs the full suite when a session starts, checks again after tools change the workspace, and reports new failures after edits.
 Completion remains guarded until those failures clear, including during a Stop-hook continuation.

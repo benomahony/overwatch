@@ -3,6 +3,7 @@
  */
 import type { Timer } from 'claude-code'
 import { assert } from './assert'
+import type { Check } from './status'
 
 /** Where the session's project's daemon answers: the git repository it checks and the Unix socket it listens on. */
 export type Link = { project: string; socket: string }
@@ -20,6 +21,10 @@ export type State = {
   link: Link | undefined
   /** Counts session starts and ends, so work begun for an earlier session drops what it finds. */
   epoch: number
+  /** Whether Claude Code has asked overwatch to draw the status line, as it does in a terminal. */
+  isStatusDrawn: boolean
+  /** The checks the status line shows, failures first. */
+  checks: Check[]
   isTurnRunning: boolean
   isPromptQueued: boolean
   isToldThisTurn: boolean
@@ -39,6 +44,8 @@ export function initialState(): State {
     cwd: undefined,
     link: undefined,
     epoch: 0,
+    isStatusDrawn: false,
+    checks: [],
     isTurnRunning: false,
     isPromptQueued: false,
     isToldThisTurn: false,

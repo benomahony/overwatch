@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Install Claude Code for executable Claude acceptance scenarios
-        run: npm install --global @anthropic-ai/claude-code@2.1.318
+        run: npm install --global @anthropic-ai/claude-code@2.1.358
 
       - name: Verify acceptance scenarios and their generated documentation
         run: |

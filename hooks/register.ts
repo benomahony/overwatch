@@ -10,6 +10,7 @@ import { FOLLOW_SECONDS, answer, ask, connect, eventOf, type Output } from './da
 import { schedule, take } from './delivery'
 import { completeTurn } from './completion'
 import { initialState, type State } from './state'
+import { drawChecks, show } from './status'
 
 /** The tools the engine counts as an edit of the project's files, engine.py's EDITING_TOOLS as Claude Code names them. */
 const EDITING_TOOLS = new Set(['Bash', 'Edit', 'MultiEdit', 'NotebookEdit', 'Write'])
@@ -112,7 +113,7 @@ function end($: EngineInterface, state: State) {
   state.isToldThisTurn = false
   state.flushing?.cancel()
   state.outbox = []
-  $.ui.status(undefined)
+  show($, state, undefined)
   assert(state.outbox.length === 0 && state.link === undefined, `an ended session kept ${state.outbox.length} messages or the daemon ${String(state.link)}`)
   assert(state.epoch === before + 1, `ending the session moved it from epoch ${before} to ${state.epoch}; end it once`)
 }
@@ -156,7 +157,7 @@ async function stopRefusal($: EngineInterface, state: State): Promise<string | u
   if (state.epoch !== epoch) return undefined
   assert(state.cwd !== undefined, `the session still in epoch ${epoch} has the directory ${String(state.cwd)}; only ending it clears it`)
   const output = await answer($, state, await eventOf($, state, 'Stop'))
-  if (output.overwatch !== undefined) $.ui.status(output.overwatch.status ?? undefined)
+  if (output.overwatch !== undefined) show($, state, output.overwatch)
   return output.decision === 'block' ? output.reason ?? 'overwatch: relevant checks fail' : undefined
 }
 
@@ -165,6 +166,7 @@ export const register: Register = on => {
   assert(EDITING_TOOLS.has('Edit') && EDITING_TOOLS.has('Write'), `the tools counted as edits, ${[...EDITING_TOOLS]}, leave out Edit or Write`)
   const state = initialState()
   assert(state.cwd === undefined && state.link === undefined, 'overwatch registered with a session already started')
+  drawChecks(on, state)
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
