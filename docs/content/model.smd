@@ -41,6 +41,10 @@ Deduplicating a message or correction never releases a failure gate.
 Completed tool work can permit one fresh correction request for unchanged findings.
 
 The interface model represents notification counters as failure deliveries, not every log line, inherited-backlog notice, or recovery message.
+
+The models describe checks on the workspace's files, whose results belong to a version of it.
+A checker with a `remote` in `watchers.json`, such as `ci`, reports runs of commits already sent to a remote, so its results have no workspace version and stay outside both models.
+`engine/remote.py` holds their rules: no baseline, each failure told once, and completion guarded only for a commit the session made that it has not answered with another.
 Completion decisions, queued corrections, warnings, and idle wakeups are distinct observations.
 In particular, an OpenCode 1 warning is never recorded as a blocked completion.
 
@@ -50,6 +54,10 @@ Restart creates a fresh baseline and delivery state while retaining project poli
 The snapshots and counters in a replay are observed through the host's actual callback or output channel.
 
 # [Checked properties and assumptions]($heading.id('checked-properties-and-assumptions'))
+
+The result layer permits a watcher to lose an edit notification (`LoseEvent`).
+A difference between the last run start and the workspace version still enables verification.
+`VerifiedCompletion` waits for a known result at the current version before deciding whether to guard the turn.
 
 The result layer checks result ordering, correspondence to a checked version, baseline isolation, eventual check completion, and eventual reporting of regressions.
 It also checks that the version a session saves as checked is always one its suites ran on, and that a suite runs on every edit however the follower's reads and the hooks' reads interleave.
@@ -69,6 +77,8 @@ These bounds exercise concurrency and policy combinations; passing them is not p
 
 `python3 scripts/model_traces.py --jar /path/to/tla2tools.jar` generates the result-layer traces.
 `python3 scripts/integration_traces.py --jar /path/to/tla2tools.jar` generates the host contracts.
+The result replay and runtime validator use `VerifiedCompletion` for a running turn.
+The event `Lose` exercises `LoseEvent`, after which verification still runs if the workspace has advanced.
 Both scripts contain input programs; TLC computes the expected observations.
 `model_traces.py` also has TLC walk the result model itself from a fixed seed, taking at each step only an action `Next` enables, and fails unless the walks take every action, timeouts and builds of an older version included; those walks are kept in `tests/fixtures/model-walks.json`, and an integration replays them from the change that makes it follow them.
 `--check` rejects stale JSON fixtures.

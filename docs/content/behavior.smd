@@ -19,29 +19,29 @@ Each capability groups the features that deliver it, and each scenario is tagged
 [Codex]($text.attrs('agent')) [repair]($text.attrs('tag')) [warnings]($text.attrs('tag'))
 [View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L7)
 
-- [Given]($text.attrs('given')) [A previously passing check now reports 29 warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L96).
-- [When]($text.attrs('when')) [The agent lists, searches, reads, edits, and runs check commands](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L104).
-- [Then]($text.attrs('then')) [Every repair operation is allowed and the edited file can be read](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L122).
+- [Given]($text.attrs('given')) [A previously passing check now reports 29 warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L97).
+- [When]($text.attrs('when')) [The agent lists, searches, reads, edits, and runs check commands](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L105).
+- [Then]($text.attrs('then')) [Every repair operation is allowed and the edited file can be read](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L123).
 
 ### [Inspection never starts a check]($section.id('inspection-never-starts-a-check').attrs('verified'))
 
 [Codex]($text.attrs('agent')) [repair]($text.attrs('tag')) [check-execution]($text.attrs('tag'))
 [View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L12)
 
-- [Given]($text.attrs('given')) [A previously passing check now reports 29 warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L96).
-- [And]($text.attrs('given')) [The checker is unavailable for a new run](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L264).
-- [When]($text.attrs('when')) [The agent lists files](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L271).
-- [Then]($text.attrs('then')) [Listing succeeds without rerunning or replacing the failed result](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L277).
+- [Given]($text.attrs('given')) [A previously passing check now reports 29 warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L97).
+- [And]($text.attrs('given')) [The checker is unavailable for a new run](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L265).
+- [When]($text.attrs('when')) [The agent lists files](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L272).
+- [Then]($text.attrs('then')) [Listing succeeds without rerunning or replacing the failed result](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L278).
 
 ### [Strict inherited-finding policy still permits inspection]($section.id('strict-inherited-finding-policy-still-permits-inspection').attrs('verified'))
 
 [Codex]($text.attrs('agent')) [baseline]($text.attrs('tag')) [strict]($text.attrs('tag'))
 [View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L18)
 
-- [Given]($text.attrs('given')) [Inherited findings are configured to block](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L177).
-- [And]($text.attrs('given')) [The session starts with 29 inherited warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L170).
-- [When]($text.attrs('when')) [The agent attempts completion, publication, and inspection](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L190).
-- [Then]($text.attrs('then')) [Completion and publication are denied while inspection remains available](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L184).
+- [Given]($text.attrs('given')) [Inherited findings are configured to block](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L178).
+- [And]($text.attrs('given')) [The session starts with 29 inherited warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L171).
+- [When]($text.attrs('when')) [The agent attempts completion, publication, and inspection](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L191).
+- [Then]($text.attrs('then')) [Completion and publication are denied while inspection remains available](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L185).
 
 ## [Protected actions]($section.id('protected-actions'))
 
@@ -50,19 +50,19 @@ Each capability groups the features that deliver it, and each scenario is tagged
 [Codex]($text.attrs('agent')) [protected-actions]($text.attrs('tag'))
 [View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L24)
 
-- [Given]($text.attrs('given')) [A previously passing check now reports 29 warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L96).
-- [When]($text.attrs('when')) [The agent attempts configured publication actions twice](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L129).
-- [Then]($text.attrs('then')) [Every attempt is denied with the failing check's summary](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L137).
+- [Given]($text.attrs('given')) [A previously passing check now reports 29 warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L97).
+- [When]($text.attrs('when')) [The agent attempts configured publication actions twice](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L130).
+- [Then]($text.attrs('then')) [Every attempt is denied with the failing check's summary](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L138).
 
 ### [Protected actions consult their relevant checks]($section.id('protected-actions-consult-their-relevant-checks').attrs('verified'))
 
 [Codex]($text.attrs('agent')) [check-scope]($text.attrs('tag'))
 [View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L29)
 
-- [Given]($text.attrs('given')) [Publication requires the passing Go check](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L249).
-- [And]($text.attrs('given')) [The unrelated Zanity check develops 29 warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L96).
-- [When]($text.attrs('when')) [The agent attempts publication and completion](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L190).
-- [Then]($text.attrs('then')) [Publication is allowed while overall completion remains guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L259).
+- [Given]($text.attrs('given')) [Publication requires the passing Go check](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L250).
+- [And]($text.attrs('given')) [The unrelated Zanity check develops 29 warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L97).
+- [When]($text.attrs('when')) [The agent attempts publication and completion](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L191).
+- [Then]($text.attrs('then')) [Publication is allowed while overall completion remains guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L260).
 
 ### [Denied publication does not restart corrections]($section.id('denied-publication-does-not-restart-corrections').attrs('verified'))
 
@@ -80,9 +80,9 @@ Each capability groups the features that deliver it, and each scenario is tagged
 [Codex]($text.attrs('agent')) [completion]($text.attrs('tag'))
 [View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L40)
 
-- [Given]($text.attrs('given')) [A previously passing check now reports 29 warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L96).
-- [When]($text.attrs('when')) [The agent repeatedly tries to finish, including a Stop continuation](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L145).
-- [Then]($text.attrs('then')) [Every completion attempt remains guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L151).
+- [Given]($text.attrs('given')) [A previously passing check now reports 29 warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L97).
+- [When]($text.attrs('when')) [The agent repeatedly tries to finish, including a Stop continuation](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L146).
+- [Then]($text.attrs('then')) [Every completion attempt remains guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L152).
 
 # [Only new failures count]($section.id('only-new-failures-count'))
 
@@ -93,20 +93,20 @@ Each capability groups the features that deliver it, and each scenario is tagged
 [Codex]($text.attrs('agent')) [baseline]($text.attrs('tag')) [regressions]($text.attrs('tag'))
 [View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L45)
 
-- [Given]($text.attrs('given')) [The session starts with 29 inherited warnings under the default policy](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L170).
-- [When]($text.attrs('when')) [The agent attempts completion and publication](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L190).
-- [Then]($text.attrs('then')) [Completion and configured publication actions are allowed](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L198).
-- [When]($text.attrs('when')) [A change increases the warning count to 30](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L203).
-- [Then]($text.attrs('then')) [The new failure guards completion](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L210).
+- [Given]($text.attrs('given')) [The session starts with 29 inherited warnings under the default policy](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L171).
+- [When]($text.attrs('when')) [The agent attempts completion and publication](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L191).
+- [Then]($text.attrs('then')) [Completion and configured publication actions are allowed](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L199).
+- [When]($text.attrs('when')) [A change increases the warning count to 30](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L204).
+- [Then]($text.attrs('then')) [The new failure guards completion](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L211).
 
 ### [A commit made with a failing edit does not hide the failure]($section.id('a-commit-made-with-a-failing-edit-does-not-hide-the-failure').attrs('verified'))
 
 [Codex]($text.attrs('agent')) [baseline]($text.attrs('tag')) [regressions]($text.attrs('tag')) [commits]($text.attrs('tag'))
 [View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L52)
 
-- [Given]($text.attrs('given')) [The project's files are committed and the session starts with a passing check](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L227).
-- [When]($text.attrs('when')) [One shell step breaks the check and commits the change](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L234).
-- [Then]($text.attrs('then')) [The failure is reported as new and Stop is refused](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L242).
+- [Given]($text.attrs('given')) [The project's files are committed and the session starts with a passing check](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L228).
+- [When]($text.attrs('when')) [One shell step breaks the check and commits the change](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L235).
+- [Then]($text.attrs('then')) [The failure is reported as new and Stop is refused](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L243).
 
 ## [Changed-code cleanup]($section.id('changed-code-cleanup'))
 
@@ -158,6 +158,26 @@ Each capability groups the features that deliver it, and each scenario is tagged
 - [When]($text.attrs('when')) A check runs after that deadline.
 - [Then]($text.attrs('then')) The finding escalates according to project policy without resetting its first-seen date.
 
+## [Runs on GitHub Actions]($section.id('runs-on-github-actions'))
+
+### [A workflow already red on GitHub is reported once]($section.id('a-workflow-already-red-on-github-is-reported-once').attrs('verified'))
+
+[Codex]($text.attrs('agent')) [ci]($text.attrs('tag')) [baseline]($text.attrs('tag'))
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L83)
+
+- [Given]($text.attrs('given')) [A workflow failed on the upstream branch while another passed on the same commit](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L25).
+- [When]($text.attrs('when')) [A session starts and tries to finish](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L50).
+- [Then]($text.attrs('then')) [It is told the workflow, job and run address once, and may finish](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L62).
+
+### [A run that fails on the session's own commit guards completion]($section.id('a-run-that-fails-on-the-sessions-own-commit-guards-completion').attrs('verified'))
+
+[Codex]($text.attrs('agent')) [ci]($text.attrs('tag')) [completion]($text.attrs('tag'))
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L88)
+
+- [Given]($text.attrs('given')) [The session has made a commit](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L39).
+- [When]($text.attrs('when')) [A workflow fails on that commit and the session tries to finish](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L69).
+- [Then]($text.attrs('then')) [Completion is refused, naming the workflow, job and run address, until the session commits a fix](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L80).
+
 # [Passing checks release the gates]($section.id('passing-checks-release-the-gates'))
 
 ## [Release]($section.id('release'))
@@ -165,16 +185,16 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Successful checks release the failure gate]($section.id('successful-checks-release-the-failure-gate').attrs('verified'))
 
 [Codex]($text.attrs('agent')) [recovery]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L83)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L93)
 
-- [Given]($text.attrs('given')) [A previously passing check now reports 29 warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L96).
-- [When]($text.attrs('when')) [The repaired code passes its check](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L157).
-- [Then]($text.attrs('then')) [Completion and configured publication actions are allowed](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L164).
+- [Given]($text.attrs('given')) [A previously passing check now reports 29 warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L97).
+- [When]($text.attrs('when')) [The repaired code passes its check](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L158).
+- [Then]($text.attrs('then')) [Completion and configured publication actions are allowed](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L165).
 
 ### [Passing checks release a queued correction]($section.id('passing-checks-release-a-queued-correction').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [recovery]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L88)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L98)
 
 - [Given]($text.attrs('given')) [A previously passing watcher now reports warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The checks recover during the correction turn and the agent attempts publication](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -185,7 +205,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Gates follow each watcher's recovery]($section.id('gates-follow-each-watchers-recovery').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [check-scope]($text.attrs('tag')) [recovery]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L93)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L103)
 
 - [Given]($text.attrs('given')) [Zig and Zanity watchers both fail and publication requires only Zanity](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L245).
 - [When]($text.attrs('when')) [Zanity recovers before Zig and the agent attempts publication and completion](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -198,7 +218,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Corrections stop when no work occurs]($section.id('corrections-stop-when-no-work-occurs').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [retry-loop]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L98)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L108)
 
 - [Given]($text.attrs('given')) [A previously passing watcher now reports warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The correction turns repeatedly finish without using tools](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -207,7 +227,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Inspecting in a correction turn does not repeat the correction]($section.id('inspecting-in-a-correction-turn-does-not-repeat-the-correction').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [retry-loop]($text.attrs('tag')) [inspection]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L103)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L113)
 
 - [Given]($text.attrs('given')) [A previously passing watcher now reports warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [Each correction turn reads files and runs the check, and the warnings do not change](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -216,7 +236,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Another process's changes give at most one correction]($section.id('another-processs-changes-give-at-most-one-correction').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [retry-loop]($text.attrs('tag')) [outside-changes]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L108)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L118)
 
 - [Given]($text.attrs('given')) [A session whose checks are clean and which makes no edits](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L57).
 - [When]($text.attrs('when')) [Another process changes files several times, so the check fails with a different count each time](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -227,7 +247,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A fresh correction follows when work resumes]($section.id('a-fresh-correction-follows-when-work-resumes').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [repair]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L113)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L123)
 
 - [Given]($text.attrs('given')) [A previously passing watcher now reports warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [An empty correction remains guarded and the agent resumes inspection in a new turn](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L106).
@@ -236,7 +256,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Changed findings give one fresh correction]($section.id('changed-findings-give-one-fresh-correction').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [new-findings]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L118)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L128)
 
 - [Given]($text.attrs('given')) [A previously passing watcher now reports warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [An empty correction remains guarded and the agent's next edit adds warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L151).
@@ -245,7 +265,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A recovered failure can request correction again]($section.id('a-recovered-failure-can-request-correction-again').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [failure-cycle]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L123)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L133)
 
 - [Given]($text.attrs('given')) [A previously passing watcher now reports warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The failure is corrected and the same warnings return after another change](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -258,7 +278,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [An interrupted turn settles without a correction]($section.id('an-interrupted-turn-settles-without-a-correction').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [interruption]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L128)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L138)
 
 - [Given]($text.attrs('given')) [A previously passing watcher now reports warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The agent turn is interrupted](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -267,7 +287,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [An interrupted correction stays stopped]($section.id('an-interrupted-correction-stays-stopped').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [interruption]($text.attrs('tag')) [retry-loop]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L133)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L143)
 
 - [Given]($text.attrs('given')) [A previously passing watcher now reports warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The correction turn is interrupted and the watcher repeats the same failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -276,7 +296,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [API-error completion does not queue a correction]($section.id('api-error-completion-does-not-queue-a-correction').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [api-error]($text.attrs('tag')) [rate-limit]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L138)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L148)
 
 - [Given]($text.attrs('given')) [A previously passing watcher now reports warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The agent completes with the runtime's API-error event and the watcher repeats its failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -285,7 +305,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A user turn restores reporting after interruption]($section.id('a-user-turn-restores-reporting-after-interruption').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [user-resume]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L143)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L153)
 
 - [Given]($text.attrs('given')) [A previously passing watcher now reports warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The turn is interrupted and the user starts a new investigation turn](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -296,7 +316,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A restarted session resets correction suppression]($section.id('a-restarted-session-resets-correction-suppression').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [session]($text.attrs('tag')) [restart]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L148)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L158)
 
 - [Given]($text.attrs('given')) [A previously passing watcher now reports warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [A correction is interrupted and the session is ended and started again](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -305,7 +325,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A resumed session resets correction suppression]($section.id('a-resumed-session-resets-correction-suppression').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [session]($text.attrs('tag')) [resume]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L153)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L163)
 
 - [Given]($text.attrs('given')) [A previously passing watcher now reports warnings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [A correction is interrupted and the agent resumes the session](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -318,7 +338,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Advisory mode reports failures without guarding]($section.id('advisory-mode-reports-failures-without-guarding').attrs('proposed'))
 
 [modes]($text.attrs('tag')) [advisory]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L158)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L168)
 
 - [Given]($text.attrs('given')) The project runs overwatch in advisory mode.
 - [And]($text.attrs('given')) A change introduces a new failure.
@@ -329,7 +349,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Strict mode waits for a result of the latest edit]($section.id('strict-mode-waits-for-a-result-of-the-latest-edit').attrs('proposed'))
 
 [modes]($text.attrs('tag')) [strict]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L165)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L175)
 
 - [Given]($text.attrs('given')) The project runs overwatch in strict mode.
 - [When]($text.attrs('when')) The agent edits and tries to finish before the checks have run on that edit.
@@ -338,7 +358,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Edits wait while the agent is too far ahead of its checks]($section.id('edits-wait-while-the-agent-is-too-far-ahead-of-its-checks').attrs('proposed'))
 
 [limits]($text.attrs('tag')) [max-ahead]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L170)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L180)
 
 - [Given]($text.attrs('given')) The project allows the agent three edits ahead of its latest result.
 - [And]($text.attrs('given')) Checks are still running on an earlier edit.
@@ -349,7 +369,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Strict mode hands a lingering failure to a person]($section.id('strict-mode-hands-a-lingering-failure-to-a-person').attrs('proposed'))
 
 [limits]($text.attrs('tag')) [red-budget]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L177)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L187)
 
 - [Given]($text.attrs('given')) The project runs overwatch in strict mode with a budget of edits while red.
 - [And]($text.attrs('given')) A new failure has been reported.
@@ -359,7 +379,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A check that exceeds its time limit fails]($section.id('a-check-that-exceeds-its-time-limit-fails').attrs('proposed'))
 
 [limits]($text.attrs('tag')) [timeout]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L183)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L193)
 
 - [Given]($text.attrs('given')) The project sets a time limit on checks.
 - [When]($text.attrs('when')) A run exceeds it.

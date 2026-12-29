@@ -9,7 +9,7 @@
 | Language | Project marker | Full run first | Watcher |
 | --- | --- | --- | --- |
 | zig | `build.zig` | the watcher's first build | `zig build -Doptimize=fast test --watch` |
-| python | `pyproject.toml`, with `uv` on `PATH` | `uv run --with pytest --with pytest-testmon pytest --testmon-noselect` | `uv run --with pytest --with pytest-watcher --with pytest-testmon ptw . --testmon` |
+| python | `pyproject.toml`, with `uv` on `PATH` | `uv run --with pytest --with pytest-testmon pytest --testmon-noselect` | `uv run --with pytest --with pytest-watcher --with pytest-testmon ptw . --patterns '**/*.py' --testmon` |
 | python | `pyproject.toml`, with `pytest` on `PATH` | `pytest` | none: reruns the full run after edits |
 | js | `node_modules/.bin/vitest` | the watcher's first run | `npx --no -- vitest watch` |
 | js | `node_modules/.bin/jest` | the watcher's first run | `npx --no -- jest --watchAll` |
@@ -53,7 +53,7 @@ To keep timing tests to the full run, mark them, for example with `@pytest.mark.
 ```json
 {
   "watchers": {
-    "python": { "argv": ["uv", "run", "--with", "pytest", "--with", "pytest-watcher", "--with", "pytest-testmon", "ptw", ".", "--testmon", "-m", "not performance"] }
+    "python": { "argv": ["uv", "run", "--with", "pytest", "--with", "pytest-watcher", "--with", "pytest-testmon", "ptw", ".", "--patterns", "**/*.py", "--testmon", "-m", "not performance"] }
   }
 }
 ```
