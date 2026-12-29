@@ -4,6 +4,7 @@
     "skip": ["node_modules", "target", "vendor", "dist", "build", "venv", "__pycache__", "zig-cache", "zig-out", "Downloads", "Desktop", "tmp", "temp", "scratch"]
   },
   "environment": [
+    "^CI unavailable: ",
     "Failed to (?:fetch|download):? `",
     "error sending request for url",
     "dns error|failed to lookup address information|nodename nor servname provided|Temporary failure in name resolution|Name or service not known",
@@ -137,6 +138,16 @@
       "failed": "\\bnew commits?\\b",
       "failure": "^new upstream commit (\\S+ .*)$",
       "env": { "OVERWATCH_GIT_INTERVAL": "60" }
+    },
+    {
+      "name": "ci",
+      "marker": "gh",
+      "remote": "github.com",
+      "argv": ["engine/ci.py"],
+      "summary": "^(?:CI (?:passed|failed) on .+|CI unavailable: .+|no completed CI runs on .+|no GitHub branch to follow)$",
+      "failed": "^CI (?:failed|unavailable)",
+      "failure": "^CI failure (.+)$",
+      "env": { "OVERWATCH_CI_INTERVAL": "60" }
     }
   ]
 }

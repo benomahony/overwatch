@@ -114,6 +114,16 @@ A branch with no upstream, or a detached HEAD, passes with `no upstream to track
 Codex, OpenCode, and Pi fetch once after each change, like zanity.
 Set `OVERWATCH_GIT_INTERVAL` in its `env` to poll at another interval in seconds.
 
+In a project with a remote on GitHub, the ci checker follows GitHub Actions on the branch yours tracks, whenever `gh` is on `PATH`.
+Every 60 seconds it reads the latest completed run of each workflow there, so a workflow that starts late, such as a benchmark dispatched after a release, is heard after the others have passed.
+It follows the upstream branch, not `HEAD`, which has no runs until it reaches the remote.
+A failure names the workflow, the job, the commit and the run's address, for example `overwatch ci ✗ CI failed on main: Bench: 5be0a5bb5ebe Bench / JavaScript https://github.com/benomahony/zanity/actions/runs/50901884735`.
+Each failure is told once, including one that was there when the session started, and stays out of the triage inventory.
+Only a failure on a commit the session made guards completion, until the workflow passes or the session commits again; any other is reported without guarding, whatever `gate.inherited` says.
+A cancelled or skipped run leaves the verdict before it, and runs of pull requests are not followed.
+When `gh` is not logged in, is rate limited or cannot reach GitHub, the agent is told once and nothing is guarded.
+Set `OVERWATCH_CI_INTERVAL` in its `env` to poll at another interval in seconds, or turn it off with `"watchers": { "ci": { "enabled": false } }`.
+
 Add a language by adding an entry to `watchers` in `watchers.json`, the one table every integration reads.
 An entry names its marker file, its command, optionally a command that runs the whole suite once first, the line that closes one build's report, and the pattern on that line that means it failed.
 Optionally: `language`, to make it an alternative to the entries before it with the same one; `requires`, an executable that must be on `PATH`; `result`, the line to show when the build's result comes before the line that closes its report; and `failure`, a pattern matching each failing test, named by every group that matched, joined by a space.

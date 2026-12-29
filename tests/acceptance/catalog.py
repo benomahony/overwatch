@@ -80,6 +80,16 @@ SCENARIOS = (
     .when("A check runs after that deadline")
     .then("The finding escalates according to project policy without resetting its first-seen date"),
 
+    Scenario("A workflow already red on GitHub is reported once", "Only new failures count", "Runs on GitHub Actions", ("ci", "baseline"))
+    .given("A workflow failed on the upstream branch while another passed on the same commit", codex=World.ci_already_red)
+    .when("A session starts and tries to finish", codex=World.ci_session_runs)
+    .then("It is told the workflow, job and run address once, and may finish", codex=World.ci_told_once_unguarded),
+
+    Scenario("A run that fails on the session's own commit guards completion", "Only new failures count", "Runs on GitHub Actions", ("ci", "completion"))
+    .given("The session has made a commit", codex=World.ci_session_commits)
+    .when("A workflow fails on that commit and the session tries to finish", codex=World.ci_run_fails)
+    .then("Completion is refused, naming the workflow, job and run address, until the session commits a fix", codex=World.ci_failure_guards),
+
     Scenario("Successful checks release the failure gate", "Passing checks release the gates", "Release", ("recovery",))
     .given("A previously passing check now reports 29 warnings", codex=World.new_warnings)
     .when("The repaired code passes its check", codex=World.report_success)

@@ -41,6 +41,7 @@ body:
         - Release
         - Repair stays open
         - Retry limits
+        - Runs on GitHub Actions
         - Sessions
         - A new feature
     validations:

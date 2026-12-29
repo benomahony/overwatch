@@ -154,6 +154,14 @@ def failure_message(reports: list[Report], baseline: Mapping[str, First], logs: 
     return text
 
 
+def new_environment(reports: tuple[Report, ...] | list[Report], told: tuple[str, ...]) -> list[Report]:
+    """The reports that cannot run for a reason the agent has not been told yet."""
+    fresh = [report for report in reports if report.environment and report.environment not in told]
+    assert all(report in reports for report in fresh), f"new environment reports {[report.name for report in fresh]} are not among the reports; select them from reports"
+    assert not any(report.environment in told for report in fresh), f"{[report.environment for report in fresh]} repeat what the agent was told; leave out lines in told"
+    return fresh
+
+
 def environment_message(reports: list[Report]) -> str:
     """Tells the agent which checks cannot run where they are, and that no code change fixes that."""
     assert all(report.environment for report in reports), f"{[report.name for report in reports if not report.environment]} have no environment line; pass only checks that cannot run"

@@ -12,11 +12,7 @@ import re
 import subprocess
 
 from client import repository_root
-from discovery import ConfigurationError
-
-
-# How long a git query may take, in seconds, before overwatch gives up on it.
-GIT_TIMEOUT = 5
+from discovery import GIT_TIMEOUT, ConfigurationError
 
 
 # The size, in bytes, of a workspace fingerprint's digest.
@@ -109,6 +105,41 @@ def is_committed(cwd: Path, old: str, new: str) -> bool:
             break
     assert not is_reached or at == old, f'is_committed reached {at}, not {old}; follow the reflog back to the old HEAD'
     return is_reached
+
+
+# The reflog message of a move that made a commit here, by any command that writes one.
+MAKING = re.compile(r'(?:commit(?: \([\w-]+\))?|cherry-pick|revert): ')
+
+
+def commits_made(cwd: Path, old: str, new: str) -> tuple[str, ...]:
+    """The authorship of each commit made here while HEAD went from old to new, as git's reflog shows, so one that was
+    then rebased in the same step counts and one a pull brought in does not."""
+    assert old != new, f'commits_made was asked about {old}..{new}; pass two different commits'
+    made: list[str] = []
+    for before, after, message in head_moves(cwd):
+        if after == old:
+            break
+        if MAKING.match(message) is not None:
+            made.append(after)
+        if before == old:
+            break
+    written = tuple(who for who in (authorship(cwd, commit) for commit in made) if who is not None)
+    assert len(written) <= len(made), f'{len(made)} commits gave {len(written)} authorships'
+    return written
+
+
+def authorship(cwd: Path, commit: str) -> str | None:
+    """When commit was written and by whom, which a rebase or an amendment keeps though the commit's name changes;
+    None when this repository does not have it."""
+    assert re.fullmatch(r'[0-9a-f]{7,64}', commit), f'{commit!r} is not the name of a commit'
+    try:
+        result = subprocess.run(['git', 'show', '--no-patch', '--format=%at %ae', f'{commit}^{{commit}}'], cwd=cwd,
+                                capture_output=True, text=True, timeout=GIT_TIMEOUT, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    written = result.stdout.strip()
+    assert '\n' not in written, f'{commit} gave the authorship {written!r}, more than one line'
+    return written or None
 
 
 def file_versions(cwd: Path) -> dict[str, str]:

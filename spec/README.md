@@ -34,6 +34,10 @@ Deduplicating a message or correction never releases a failure gate.
 Completed tool work can permit one fresh correction request for unchanged findings.
 
 The interface model represents notification counters as failure deliveries, not every log line, inherited-backlog notice, or recovery message.
+
+The models describe checks on the workspace's files, whose results belong to a version of it.
+A checker with a `remote` in `watchers.json`, such as `ci`, reports runs of commits already sent to a remote, so its results have no workspace version and stay outside both models.
+`engine/remote.py` holds their rules: no baseline, each failure told once, and completion guarded only for a commit the session made that it has not answered with another.
 Completion decisions, queued corrections, warnings, and idle wakeups are distinct observations.
 In particular, an OpenCode 1 warning is never recorded as a blocked completion.
 

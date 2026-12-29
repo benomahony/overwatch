@@ -33,7 +33,8 @@ from triage import InventoryError, parse_check, parse_inventory
 from records import TIMED_OUT, Checking, Event, Read, First, Report, Session, Settled, State, Step, digest_of
 from sessions import in_data, load_state, locked, save_state, state_path, touched_path, write_log
 from running import merged_reports, superseded, verified_reports
-from messages import context_output, environment_message, failure_message, failure_status, gate_reason, is_regression, known_failures, recovery_message, report_key, status_part
+from messages import context_output, environment_message, failure_message, failure_status, gate_reason, is_regression, known_failures, new_environment, recovery_message, report_key, status_part
+from remote import News, is_remote, local_reports, remote_after, remote_news, untold
 from workspace import WorkspaceChanged, commit_of, fingerprint, is_committed, repository_of
 from discovery import ConfigurationError, find_watchers, key_of, read_override
 
@@ -79,10 +80,11 @@ def report_state(reports: list[Report] | tuple[Report, ...], old: State) -> Stat
     """Keep each check's first result as its baseline, unless the session has edited since the commit: then it has
     none and every failure is new. A timeout is never a baseline, as in the model's Deliver."""
     baseline = dict(old.baseline)
-    for report in reports:
+    local = local_reports(reports)
+    for report in local:
         if not report.environment and TIMED_OUT not in report.failures:
             baseline.setdefault(report_key(report), First(False, (), 'passed') if old.touched else First(report.failed, report.failures, report.summary))
-    regressions = [report for report in reports if is_regression(report, baseline)]
+    regressions = [report for report in local if is_regression(report, baseline)]
     signatures = regression_signatures(regressions, baseline)
     assert set(old.baseline) <= set(baseline), f"baseline lost {set(old.baseline) - set(baseline)}; keep each check's first result"
     assert bool(signatures) == bool(regressions), f"{len(regressions)} regressions gave signatures {signatures}; sign each one"
@@ -114,12 +116,13 @@ def block_stop(event: Event, current: State) -> bool:
 
 
 def gate_reports(current: State, checks: tuple[str, ...] | list[str] | None = None) -> list[Report]:
-    """The failing reports that guard an action: those among checks, inherited ones only when the policy blocks them."""
+    """The failing reports that guard an action: those among checks, inherited ones only when the policy blocks them,
+    and those of runs elsewhere only when one failed on a commit of the session's, whatever the policy."""
     inherited = current.inherited == "block"
     guarded = [report for report in current.reports
                if report.failed and not report.environment
                and (not checks or report.name in checks or report.language in checks)
-               and (inherited or is_regression(report, current.baseline))]
+               and (bool(current.remote.guarding) if is_remote(report) else inherited or is_regression(report, current.baseline))]
     assert len(guarded) <= len(current.reports), f"guarded {len(guarded)} of {len(current.reports)} reports; select from them"
     assert not any(report.environment for report in guarded), f"{[report.name for report in guarded if report.environment]} cannot run but guard; leave them out"
     return guarded
@@ -134,7 +137,7 @@ def protected_output(event: Event, cwd: Path, session: Session, settled: Settled
         return {}
     read = checked_state(session, cwd, Checking(settled=settled))
     old, current = read.old, read.current
-    save_state(session, replace(current, told=old.told))
+    save_state(session, untold(old, current))
     reports = gate_reports(current, checks)
     if not reports:
         return {}
@@ -214,14 +217,6 @@ def baseline_inventory(old: State, current: State, session: Session) -> str:
             f"{' The earlier inventory could not be read, so it now lists only these checks.' if listed is None else ''}")
 
 
-def new_environment(reports: tuple[Report, ...] | list[Report], told: tuple[str, ...]) -> list[Report]:
-    """The reports that cannot run for a reason the agent has not been told yet."""
-    fresh = [report for report in reports if report.environment and report.environment not in told]
-    assert all(report in reports for report in fresh), f"new environment reports {[report.name for report in fresh]} are not among the reports; select them from reports"
-    assert not any(report.environment in told for report in fresh), f"{[report.environment for report in fresh]} repeat what the agent was told; leave out lines in told"
-    return fresh
-
-
 def process_event(event: Event, root: Path, settled: Settled | None = None, repository: Path | None = None) -> dict[str, Any]:
     """The hook output for one event, saving the state it leaves in root. Hooks of one session can run at once, so
     each holds the session's lock from reading the state to saving it: the next one waits, then sees the saved
@@ -249,7 +244,7 @@ def process_event(event: Event, root: Path, settled: Settled | None = None, repo
         current = read.current
         output = report_output(event, read, session)
         if event.hook_event_name == "SessionStart" and event.integration == "opencode1":
-            current = replace(current, told=read.old.told)
+            current = untold(read.old, current)
         save_state(session, current)
     assert current.fingerprint is not None, f"state for {cwd} has no fingerprint; checked_state must record one"
     assert session.state.exists(), f"no state was saved for {cwd} at {session.state}; save_state must write it"
@@ -311,33 +306,45 @@ def checked_state(session: Session, cwd: Path, checking: Checking = Checking()) 
         head=head,
         environment=(*told, *(report.environment for report in environment if report.environment)),
     )
+    current = replace(current, remote=remote_after(old, current, cwd, edited))
     assert current.environment[:len(told)] == told, f"environment {current.environment} forgot what the agent was told; keep {told} first"
     assert carried or all(r.checked == before for r in reports), f"mixed workspace versions for {cwd}"
     assert not carried or current.fingerprint == old.fingerprint, f"a follower marked {cwd} checked for checks it carried over; keep their fingerprint"
     return Read(old, current, edited)
 
 
+def local_news(read: Read, session: Session) -> News:
+    """What the agent has not heard of the checks on the files here: what newly fails, each with its full output in a
+    log in session, or that they pass again. A failure found by a read that follows the session's own edit is the
+    agent's, and may wake it, as a timeout may; another process's is told without waking."""
+    old, current = read.old, read.current
+    local = local_reports(current.reports)
+    if current.failed and current.told != old.told:
+        regressions = [report for report in local if is_regression(report, current.baseline)]
+        logs = {report_key(report): write_log(session, report) for report in regressions}
+        waking = read.edited or any(TIMED_OUT in report.failures for report in regressions)
+        news = News((failure_message(regressions, current.baseline, logs, not read.edited),), waking, regressions)
+    else:
+        news = News((recovery_message(tuple(local)),) if old.failed and not current.failed else (), False, [])
+    assert all(report.failed for report in news.failing), f"{[report.name for report in news.failing]} include a check that passes"
+    assert not news.waking or news.parts, "news that wakes the agent says nothing"
+    return news
+
+
 def report_output(event: Event, read: Read, session: Session) -> dict[str, Any]:
-    """The hook output for the state read left: what newly fails, recovers or cannot run, and a Stop refusal when
-    guarded. A read that follows the session's own edit: a failure it finds is the agent's, and may wake it, as one
-    after a timeout may; another process's is told without waking, as the model's waking is edited or a timeout."""
-    old, current, edited = read.old, read.current, read.edited
-    reports = current.reports
-    environment = new_environment(reports, old.environment)
+    """The hook output for the state read left: what newly fails, recovers or cannot run, here or in runs elsewhere,
+    and a Stop refusal when guarded."""
+    old, current = read.old, read.current
+    environment = new_environment(current.reports, old.environment)
     baseline_notice = baseline_inventory(old, current, session)
-    parts: list[str] = [baseline_notice] if baseline_notice else []
+    told = (local_news(read, session), remote_news(old, current))
+    parts = [baseline_notice] if baseline_notice else []
+    parts.extend(part for news in told for part in news.parts)
     output: dict[str, Any] = {}
     blocking = block_stop(event, current)
-    waking = False
-    if current.failed and current.told != old.told:
-        regressions = [report for report in reports if is_regression(report, current.baseline)]
-        logs = {report_key(report): write_log(session, report) for report in regressions}
-        waking = edited or any(TIMED_OUT in report.failures for report in regressions)
-        message = failure_message(regressions, current.baseline, logs, not edited)
-        parts.append(message)
-        output["systemMessage"] = failure_status(regressions)
-    elif not current.failed and old.failed:
-        parts.append(recovery_message(reports))
+    failing = [report for news in told for report in news.failing]
+    if failing:
+        output["systemMessage"] = failure_status(failing)
     if environment:
         parts.append(environment_message(environment))
         output.setdefault("systemMessage", "Overwatch: some checks cannot run in this environment")
@@ -346,7 +353,7 @@ def report_output(event: Event, read: Read, session: Session) -> dict[str, Any]:
     if parts:
         output.update(context_output(event.hook_event_name, "\n\n".join(parts)))
     if event.integration:
-        output['overwatch'] = {**integration_report(current), 'waking': waking}
+        output['overwatch'] = {**integration_report(current), 'waking': any(news.waking for news in told)}
     assert blocking == (output.get("decision") == "block"), f"output {output} disagrees with blocking={blocking}; block only a guarded Stop"
     assert bool(parts) == ("hookSpecificOutput" in output), f"output {output} drops or invents context for {len(parts)} parts"
     return output

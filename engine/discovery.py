@@ -10,6 +10,9 @@ import os
 from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 import re
+import subprocess
+import sys
+from functools import lru_cache
 from typing import Any, Required, TypedDict
 
 from client import ConfigurationError, is_private
@@ -17,6 +20,10 @@ from unix import on_path
 
 
 OVERRIDE_PATH = ".overwatch.json"
+
+
+# How long a git query may take, in seconds, before overwatch gives up on it.
+GIT_TIMEOUT = 5
 
 
 # The table every runtime reads; patterns are JavaScript regexes that Python reads the same way.
@@ -81,6 +88,7 @@ class Watcher(TypedDict, total=False):
     baseline lists of strings, and dir a POSIX path relative to the repository."""
     name: Required[str]
     marker: Required[str]
+    remote: str
     language: str
     requires: str
     argv: list[str] | None
@@ -97,7 +105,23 @@ class Watcher(TypedDict, total=False):
 WATCHERS: tuple[Watcher, ...] = tuple(TABLE["watchers"])
 
 
-CHECKERS: tuple[Watcher, ...] = tuple(TABLE["checkers"])
+def with_own_script(checker: Watcher) -> Watcher:
+    """checker with a command that names a script of overwatch's own, as engine/ci.py, run by this Python from where
+    overwatch is installed; any other command as it is."""
+    root = Path(__file__).resolve().parent.parent
+    argv = checker.get("argv") or []
+    is_own = bool(argv) and argv[0].startswith("engine/")
+    assert not is_own or (root / argv[0]).is_file(), f"watchers.json runs {argv[:1]} for {checker['name']}, which overwatch does not hold"
+    located: Watcher = {**checker, "argv": [sys.executable, str(root / argv[0]), *argv[1:]]} if is_own else checker
+    assert located["name"] == checker["name"], f"{checker['name']} became {located['name']}"
+    return located
+
+
+CHECKERS: tuple[Watcher, ...] = tuple(with_own_script(checker) for checker in TABLE["checkers"])
+
+
+# The checkers that report on commits already sent to a remote, not on the files here; engine/remote.py reads them.
+REMOTE_CHECKERS: frozenset[str] = frozenset(checker["name"] for checker in CHECKERS if "remote" in checker)
 
 
 # The names .overwatch.json configures an entry by; under any other name it defines a custom watcher.
@@ -378,6 +402,45 @@ def find_project_watchers(cwd: Path, override: dict[str, Any]) -> list[Watcher]:
     return found
 
 
+@lru_cache(maxsize=16)
+def git_directory(cwd: Path) -> Path | None:
+    """The git directory holding the configuration of the repository at cwd, which its worktrees share; None outside one."""
+    assert cwd.is_absolute(), f"git_directory was given {cwd}; pass the repository's absolute path"
+    try:
+        result = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=cwd, capture_output=True, text=True, timeout=GIT_TIMEOUT, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    directory = cwd / result.stdout.strip()
+    assert directory.is_absolute(), f"git named {directory}, which is relative"
+    return directory
+
+
+def has_remote(cwd: Path, host: str) -> bool:
+    """Whether the repository at cwd has a remote on host. Read from git's configuration file, not by asking git, since
+    the daemon looks for watchers several times a second."""
+    assert host, "has_remote was given no host; name the one a checker's remote field gives"
+    directory = git_directory(cwd)
+    if directory is None:
+        return False
+    try:
+        lines = (directory / "config").read_text(errors="replace").splitlines()
+    except OSError:
+        return False
+    urls = [line.partition("=")[2] for line in lines if line.strip().startswith("url")]
+    assert len(urls) <= len(lines), f"{directory} gave more remotes than lines"
+    return any(host in url for url in urls)
+
+
+def find_checkers(cwd: Path, override: dict[str, Any]) -> list[Watcher]:
+    """The checkers to run in cwd, whatever its languages: each runs wherever its executable is on PATH and, when it
+    follows a remote, the repository has one there."""
+    present = [checker for checker in CHECKERS if on_path(checker["marker"]) and ("remote" not in checker or has_remote(cwd, checker["remote"]))]
+    found = [configured for configured in (configure(checker, override) for checker in present) if configured is not None]
+    assert len(found) <= len(present), f"found {len(found)} checkers from {len(present)}; make one from each"
+    assert all(checker["name"] in ENTRY_NAMES for checker in found), f"checkers {found} include one watchers.json does not name"
+    return found
+
+
 def find_watchers(cwd: Path) -> list[Watcher]:
     """The watchers and checkers to run in cwd, after its .overwatch.json override, then the watchers it defines."""
     override = read_override(cwd)
@@ -397,11 +460,7 @@ def find_watchers(cwd: Path) -> list[Watcher]:
                 override,
             ))
 
-    # A checker runs wherever its executable is on PATH.
-    for checker in CHECKERS:
-        configured = configure(checker, override)
-        if configured is not None and on_path(checker["marker"]):
-            found.append(configured)
+    found.extend(find_checkers(cwd, override))
     found.extend(find_custom_watchers(override, [watcher["name"] for watcher in found]))
     assert all("name" in watcher for watcher in found), f"found {found} with an unnamed watcher; give every watcher a name in watchers.json"
     keys = [key_of(watcher["name"], watcher.get("dir")) for watcher in found]

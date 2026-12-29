@@ -101,6 +101,16 @@ class Session:
 
 
 @dataclass(frozen=True)
+class Remote:
+    """What a session knows of runs elsewhere: the authorship of each commit it made, the failures it was told of,
+    those it has answered with a later commit, and those that guard its completion."""
+    commits: tuple[str, ...] = ()
+    told: tuple[str, ...] = ()
+    answered: tuple[str, ...] = ()
+    guarding: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class State:
     """What one session in one repository knows between hook events. Saved by save_state, read back by state_from."""
     reports: tuple[Report, ...] = ()
@@ -115,6 +125,7 @@ class State:
     environment: tuple[str, ...] = ()
     # Whether the session has edited since the commit its baselines belong to, so a first result now is no baseline.
     touched: bool = False
+    remote: Remote = Remote()
 
 
 def string_tuple(value: object, where: str) -> tuple[str, ...]:
@@ -172,6 +183,17 @@ def first_from(key: str, value: object) -> First:
     return first
 
 
+def remote_from(value: object) -> Remote:
+    """What a session knew of runs elsewhere as save_state wrote it, or StateError naming what does not match."""
+    names = ("commits", "told", "answered", "guarding")
+    if not isinstance(value, dict) or not set(value) <= set(names):
+        raise StateError(f"the saved state's remote is {value!r}, not an object of {names}{REBUILT}")
+    remote = Remote(**{name: string_tuple(value.get(name, []), f"the saved state's remote {name}") for name in names})
+    assert not remote.guarding or remote.commits, f"{remote.guarding} guard a session that made no commit"
+    assert not set(remote.guarding) & set(remote.answered), f"{remote.guarding} guard though answered"
+    return remote
+
+
 def state_from(value: object) -> State:
     """A state as save_state wrote it, or StateError naming the part that does not match."""
     if not isinstance(value, dict):
@@ -197,6 +219,7 @@ def state_from(value: object) -> State:
         head=head,
         environment=string_tuple(value.get("environment", []), "the saved state's environment"),
         touched=value.get("touched", False),
+        remote=remote_from(value.get("remote", {})),
     )
     assert len(state.reports) == len(reports) and set(state.baseline) == set(baseline), f"state kept {len(state.reports)} of {len(reports)} reports or lost baseline entries; read every saved entry"
     assert state.fingerprint == fingerprint, f"state changed its fingerprint {fingerprint} while read; copy it as saved"
@@ -225,6 +248,7 @@ def state_json(state: State) -> dict[str, object]:
         "head": state.head,
         "environment": list(state.environment),
         "touched": state.touched,
+        "remote": {name: list(given) for name, given in asdict(state.remote).items()},
     }
     assert len(value["reports"]) == len(state.reports), f"state JSON holds {len(value['reports'])} of {len(state.reports)} reports; write every report"
     assert value["gate"] == {"inherited": state.inherited}, f"state JSON gate {value['gate']} does not hold {state.inherited}; write the gate as state_from reads it"

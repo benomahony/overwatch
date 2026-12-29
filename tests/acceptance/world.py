@@ -12,6 +12,7 @@ import unittest
 from daemons import stop_daemons
 from paths import ROOT
 
+from .ci_steps import CiSteps
 from .claude_steps import ClaudeSteps
 
 
@@ -26,7 +27,7 @@ def zanity_run(warnings: int) -> str:
     return json.dumps({"findings": findings, "totals": totals}, separators=(",", ":")) + "\n"
 
 
-class AcceptanceWorld(ClaudeSteps, unittest.TestCase):
+class AcceptanceWorld(ClaudeSteps, CiSteps, unittest.TestCase):
     def setUp(self) -> None:
         """An isolated git project with one Python file, a gate protecting git push and Publish, and a passing fake zanity."""
         # Under /tmp, since the Codex hook's daemon listens on a Unix socket in the data directory, whose path is
