@@ -23,6 +23,10 @@ GIT_TIMEOUT = 5
 FINGERPRINT_BYTES = 20
 
 
+# How many of the files that changed during a check its message names.
+CHANGED_LIMIT = 5
+
+
 class WorkspaceChanged(Exception):
     """The workspace did not stay stable long enough to verify a guarded action."""
 
@@ -107,23 +111,49 @@ def is_committed(cwd: Path, old: str, new: str) -> bool:
     return is_reached
 
 
-def fingerprint(cwd: Path) -> str:
-    """A digest of the path, size and modification time of each of workspace_files(cwd). A file that goes missing
-    while it is read is digested as missing, which is itself a change the next fingerprint sees."""
-    digest = hashlib.blake2b(digest_size=FINGERPRINT_BYTES)
-    paths = workspace_files(cwd)
-    for path in sorted(paths):
-        digest.update(os.fsencode(os.path.relpath(path, cwd)))
+def file_versions(cwd: Path) -> dict[str, str]:
+    """The size and modification time of each of workspace_files(cwd), by its path in cwd, or the content of
+    .overwatch.json. A file that goes missing while it is read is given as missing, which is itself a change the next
+    reading sees."""
+    versions: dict[str, str] = {}
+    for path in workspace_files(cwd):
+        name = os.path.relpath(path, cwd)
         try:
+            if path.name == ".overwatch.json":
+                versions[name] = f"content {path.read_bytes().hex()}"
+                continue
             stat = path.stat()
         except OSError:
-            digest.update(b"\0missing")
+            versions[name] = "missing"
         else:
-            digest.update(f"\0{stat.st_size}:{stat.st_mtime_ns}".encode())
+            versions[name] = f"{stat.st_size}:{stat.st_mtime_ns}"
+    assert all(not os.path.isabs(name) for name in versions), f"files of {cwd} are named by absolute paths; name each within it"
+    assert all(versions.values()), f"a file of {cwd} has no version; give missing for one that is gone"
+    return versions
+
+
+def fingerprint(cwd: Path) -> str:
+    """A digest of file_versions(cwd), which changes whenever a file does."""
+    digest = hashlib.blake2b(digest_size=FINGERPRINT_BYTES)
+    for name, version in sorted(file_versions(cwd).items()):
+        digest.update(os.fsencode(f"{name}\0{version}\0"))
     value = digest.hexdigest()
     assert len(value) == FINGERPRINT_BYTES * 2, f"fingerprint {value} is not {FINGERPRINT_BYTES} bytes; keep digest_size=FINGERPRINT_BYTES"
     assert all(character in "0123456789abcdef" for character in value), f"fingerprint {value} is not hexadecimal; use hexdigest"
     return value
+
+
+def overtaken(cwd: Path, before: dict[str, str]) -> WorkspaceChanged:
+    """The problem to raise once every attempt to check cwd was overtaken by a change: it names the files that differ
+    from before, their versions when the last attempt started, since a check that writes one of them never settles."""
+    after = file_versions(cwd)
+    changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
+    more = f" and {len(changed) - CHANGED_LIMIT} more" if len(changed) > CHANGED_LIMIT else ""
+    names = f" Changed during the last: {', '.join(changed[:CHANGED_LIMIT])}{more}. If a check writes these itself, add them to .gitignore." if changed else ""
+    problem = WorkspaceChanged(f"Workspace {cwd} changed during three checks. Retry after edits stop.{names}")
+    assert all(name in str(problem) for name in changed[:CHANGED_LIMIT]), f"{problem} does not name {changed[:CHANGED_LIMIT]}"
+    assert bool(names) == bool(changed), f"{len(changed)} changed files gave {names!r}"
+    return problem
 
 
 def repository_of(cwd: Path) -> Path | None:

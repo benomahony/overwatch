@@ -201,17 +201,17 @@ class Watching:
 
 
 def suite_version(project: Path, configured: dict[str, Watcher]) -> str | None:
-    """The version to run full suites on, if any run in the daemon."""
+    """The version each watch command starts on."""
     assert project.is_dir(), f"missing project {project}"
     assert all(w.get("name") for w in configured.values()), "missing watcher name"
-    return fingerprint(project) if any(w.get("baseline") and w.get("argv") for w in configured.values()) else None
+    return fingerprint(project) if any(w.get("argv") for w in configured.values()) else None
 
 
 def outdated_suite(each: Watching, version: str | None) -> bool:
-    """Whether the last full suite started on different files."""
+    """Whether the watch command started on different files."""
     assert each.watcher.get("argv"), "expected a watch command"
     assert version is None or version, "empty fingerprint"
-    return bool(each.watcher.get("baseline")) and each.checked != version
+    return each.checked != version
 
 
 def suites_changed(project: Path, watchings: list[Watching]) -> bool:
@@ -230,7 +230,7 @@ def is_superseded(watching: Watching, configured: dict[str, Watcher], version: s
     assert all(key_of(watcher["name"], watcher.get("dir")) == each for each, watcher in configured.items()), f"configured holds watchers under other keys: {sorted(configured)}"
     assert watching.watcher.get("argv"), f"{key} runs with no watch command; the daemon runs only watchers with one"
     if key not in configured:
-        return watching.watcher["marker"] == OVERRIDE_PATH
+        return watching.watcher["marker"] == OVERRIDE_PATH or outdated_suite(watching, version)
     return configured[key] != watching.watcher or outdated_suite(watching, version)
 
 

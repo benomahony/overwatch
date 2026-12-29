@@ -11,6 +11,7 @@ from paths import ROOT
 from discovery import TABLE
 import client
 import engine
+from running import TimedOut, timed_out_report
 from reading import last_build, read_report
 
 TRACES = json.loads((ROOT / 'tests/fixtures/model-traces.json').read_text())
@@ -164,7 +165,9 @@ def reader_steps(trace: dict):
             body, summary = text.split('Build Summary:', 1)
             pending += body if action == 'Partial' else body + 'Build Summary:' if action == 'PartialSummary' else summary if partial == 'PartialSummary' else ('Build Summary:' + summary if partial else text)
             partial = '' if action == 'Build' else action
-        if action in ('Read', 'Poll'):
+        if action == 'Read' and trace['events'][index - 2] == 'Timeout':
+            yield index, timed_out_report(ZIG, 'zig', TimedOut('zig', 2, pending)), False
+        elif action in ('Read', 'Poll'):
             lines = pending[:pending.rfind('\n') + 1]
             report = read_report(ZIG, lines)
             yield index, report, action == 'Poll'

@@ -124,6 +124,8 @@ it('stop clears the status, and a reply still on its way changes nothing', funct
   -- The check marks that it started, then takes a second, so the save's check is still running when the editor stops.
   local slow = vim.tbl_extend('force', SH, { baseline = { 'sh', '-c', 'touch started; sleep 1; cat result' } })
   with_project(slow, function(project)
+    -- Its own mark is no edit to check again.
+    project:file('.gitignore', 'started\n')
     project:file('result', ' 1 fail\n')
     overwatch.start(project.dir)
     shows('overwatch sh ✗ 1 fail')

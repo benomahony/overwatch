@@ -5,6 +5,7 @@ Copyright (c) 2026 benomahony. SPDX-License-Identifier: MIT
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import os
 from pathlib import Path
 import signal
@@ -16,7 +17,8 @@ from messages import report_key
 from records import TIMED_OUT, Report, Settled
 from unix import output_selector, read_available
 from reading import ANSI, command_for, command_line, read_report, reads_runs, run_ends
-from discovery import ConfigurationError, Watcher, language_of, seconds_of, subproject
+from workspace import WorkspaceChanged, file_versions, fingerprint, overtaken
+from discovery import ConfigurationError, Watcher, find_watchers, key_of, language_of, seconds_of, subproject
 
 
 COMMAND_TIMEOUT = 540
@@ -187,21 +189,48 @@ def run_checks(cwd: Path, watchers: list[Watcher]) -> list[Report]:
     return ran
 
 
-def run_persistent_checks(cwd: Path, watchers: list[Watcher], data: Path, settled: Settled | None = None) -> list[Report]:
-    """Reports for the watchers with a watch command from the project's daemon, once they have settled, so each covers
-    the files as they are now; the watchers with none are rerun here, as run_checks does. settled gives those reports
-    where the daemon itself answers; anywhere else they are asked of the daemon over its socket."""
-    import asking
+def verified_reports(cwd: Path, data: Path, settled: Settled | None, saved: tuple[Report, ...] = ()) -> tuple[str, list[Report]]:
+    """Check one stable version. Reuse only standalone suites known to have run on that version."""
     assert cwd.is_absolute() and cwd.is_dir(), f"project {cwd} must be an absolute directory"
     assert data.is_absolute() and data.is_dir(), f"data directory {data} must be absolute and exist"
-    assert all(isinstance(watcher.get("name"), str) for watcher in watchers), f"watchers {watchers!r} must each have a string name"
-    persistent = [watcher for watcher in watchers if watcher.get("argv")]
-    transient = [watcher for watcher in watchers if not watcher.get("argv")]
-    reports = (settled() if settled is not None else asking.latest(cwd, data, "settled")) if persistent else []
-    reports = [report for report in reports if any(report.name == watcher["name"] for watcher in persistent)]
-    reports.extend(run_checks(cwd, transient))
-    assert all(isinstance(report, Report) for report in reports), f"daemon/check reports {reports!r} must all be Report values"
-    return reports
+    files: dict[str, str] = {}
+    for _ in range(3):
+        files = file_versions(cwd)
+        version = fingerprint(cwd)
+        watchers = find_watchers(cwd)
+        suites = standalone_reports(cwd, watchers, version, saved)
+        reports = watcher_reports(cwd, watchers, data, settled)
+        if fingerprint(cwd) == version and all(report.checked == version for report in reports):
+            return version, [*reports, *suites]
+    raise overtaken(cwd, files)
+
+
+def standalone_reports(cwd: Path, watchers: list[Watcher], version: str, saved: tuple[Report, ...]) -> list[Report]:
+    """A standalone report belongs to the version at launch. The caller verifies it again after the run."""
+    suites = [watcher for watcher in watchers if not watcher.get("argv")]
+    keys = [key_of(w["name"], w.get("dir")) for w in suites]
+    assert len(keys) == len(set(keys)), f"duplicate standalone checks {keys}"
+    cache = {report_key(r): r for r in saved if r.checked == version and not r.generation}
+    missing = [w for key, w in zip(keys, suites) if key not in cache]
+    for report in run_checks(cwd, missing):
+        cache[report_key(report)] = replace(report, checked=version)
+    assert all(key in cache for key in keys), f"missing reports among {keys}"
+    return [cache[key] for key in keys]
+
+
+def watcher_reports(cwd: Path, watchers: list[Watcher], data: Path, settled: Settled | None) -> list[Report]:
+    """Ask for the latest completed generation even when the files have not changed."""
+    import asking
+    keys = {key_of(w["name"], w.get("dir")) for w in watchers if w.get("argv")}
+    if not keys:
+        return []
+    reports = settled() if settled is not None else asking.latest(cwd, data, "settled")
+    current = [r for r in reports if report_key(r) in keys]
+    assert len(current) <= len(keys), f"duplicate reports for {keys}"
+    if len(current) != len(keys):
+        raise WorkspaceChanged(f"Watcher configuration changed in {cwd}. Retry after edits stop.")
+    assert len({r.generation for r in current}) == 1, f"mixed watcher generations in {current}"
+    return current
 
 
 def merged_reports(followed: list[Report], saved: tuple[Report, ...]) -> list[Report]:
@@ -212,3 +241,11 @@ def merged_reports(followed: list[Report], saved: tuple[Report, ...]) -> list[Re
     merged = [*followed, *(report for report in saved if report_key(report) not in keys)]
     assert merged[:len(followed)] == followed, f"merged reports {[report.name for report in merged]} dropped the daemon's {[report.name for report in followed]}"
     return merged
+
+
+def superseded(reports: list[Report], saved: tuple[Report, ...], version: str) -> bool:
+    """Reject delayed deliveries after a workspace change or a later read from the same daemon."""
+    assert version, "a follower needs a workspace fingerprint"
+    assert all(r.generation >= 0 for r in reports), f"negative publication counter in {reports}"
+    seen = {r.publisher: r.generation for r in saved if r.publisher}
+    return any(r.checked != version or r.generation < seen.get(r.publisher, 0) for r in reports)

@@ -66,6 +66,8 @@ These bounds exercise concurrency and policy combinations; passing them is not p
 
 `python3 scripts/model_traces.py --jar /path/to/tla2tools.jar` generates the result-layer traces.
 `python3 scripts/integration_traces.py --jar /path/to/tla2tools.jar` generates the host contracts.
+The result replay and runtime validator use `VerifiedCompletion` for a running turn.
+The event `Lose` exercises `LoseEvent`, after which verification still runs if the workspace has advanced.
 Both scripts contain input programs; TLC computes the expected observations.
 `model_traces.py` also has TLC walk the result model itself from a fixed seed, taking at each step only an action `Next` enables, and fails unless the walks take every action, timeouts and builds of an older version included; those walks are kept in `tests/fixtures/model-walks.json`, and an integration replays them from the change that makes it follow them.
 `--check` rejects stale JSON fixtures.

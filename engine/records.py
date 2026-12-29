@@ -62,6 +62,9 @@ class Report:
     failures: tuple[str, ...]
     environment: str | None
     text: str
+    checked: str | None = None
+    generation: int = 0
+    publisher: str | None = None
 
 
 # The settled reports of a project's watchers with a watch command, as its daemon gives them.
@@ -144,11 +147,15 @@ def report_from(value: object) -> Report:
     """A report as save_state wrote it, or StateError naming the fields that do not match."""
     if not isinstance(value, dict):
         raise StateError(f"a saved report is a JSON {type(value).__name__}, not an object{REBUILT}")
-    check_fields(value, ("name", "language", "command", "summary", "text"), ("dir", "environment"), "a saved report")
+    check_fields({k: v for k, v in value.items() if k != "generation"}, ("name", "language", "command", "summary", "text"), ("dir", "environment", "checked", "publisher"), "a saved report")
+    generation = value.get("generation", 0)
+    if type(generation) is not int or generation < 0:
+        raise StateError(f"invalid report generation {generation!r}{REBUILT}")
     report = Report(name=value["name"], language=value["language"], command=value["command"], dir=value.get("dir"),
                     summary=value["summary"], failed=value["failed"],
                     failures=string_tuple(value.get("failures"), f"saved report {value['name']}'s failures"),
-                    environment=value.get("environment"), text=value["text"])
+                    environment=value.get("environment"), text=value["text"], checked=value.get("checked"),
+                    generation=generation, publisher=value.get("publisher"))
     assert report.name == value["name"] and report.failed == value["failed"], f"saved report {value['name']} changed while read; copy each field as save_state wrote it"
     assert list(report.failures) == value["failures"], f"saved report {report.name} lost failures; keep each in order"
     return report

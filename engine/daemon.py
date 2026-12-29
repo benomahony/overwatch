@@ -3,20 +3,10 @@
 directory. Every host's adapter is a client: the first to ask starts the daemon, a project only ever has one, and it
 exits once no client has asked for a while, stopping its watchers.
 
-A watcher with a watch command runs it for the daemon's life, after its full suite when it has one, and its latest
-report is the last complete build the command printed. A watcher with only a full suite is left to the client, which
-reruns it after each change.
-
-For watchers with a full suite, discovery replaces a watcher started on an older workspace before settling.
-For watch-only tools, a watch command rebuilds on its own after each change it cares about, and says nothing of which files a build read,
-so a report is never stamped with a version. Instead a client asks for settled reports: the daemon starts again each
-watch command that has exited, since it no longer watches, and answers once each watcher's settle time has passed
-since the request with no output from it and no change in its processes or their CPU time, and every watcher has a
-report. Each watcher's latest report then covers the files as they were when the client asked, given that a watch
-command starts reacting to a change within its settle time, and that while it reacts it prints, starts or ends a
-process, or uses CPU, unless it has finished inside it. The settle time is SETTLE_SECONDS unless a watcher's settle
-setting says. A watcher still working when its timeout passes reports timeout instead, the result model's TimesOut,
-and the others answer as they settle.
+Discovery replaces watch commands that started on older files, running their full suite first when configured.
+A settled read waits for inactivity and checks the workspace again. The reports share a generation sampled
+before and after collecting them, so the follower acknowledges only publications that read could have consumed.
+Hooks run standalone suites and validate the combined result before deciding whether to guard an action.
 
 Copyright (c) 2026 benomahony. SPDX-License-Identifier: MIT
 """
@@ -25,13 +15,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import secrets
 import signal
 import sys
 import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from discovery import ConfigurationError, Watcher, find_watchers, key_of, seconds_of
@@ -40,9 +31,9 @@ from client import ask, data_root, engine_version, is_outdated, socket_path, try
 from protocol import FOLLOW_SECONDS, Server, reports_reply, waiting_problem
 from engine import Event, answer_event, event_from, followed_output, guarded
 from records import Report
-from running import COMMAND_TIMEOUT, run_persistent_checks
+from running import COMMAND_TIMEOUT, verified_reports
 from watching import Watching, latest_reports, suite_version, is_superseded, suites_changed
-from workspace import WorkspaceChanged, repository_of
+from workspace import WorkspaceChanged, file_versions, overtaken, repository_of
 
 # How long a daemon waits for its next client before it stops.
 IDLE_SECONDS = 300.0
@@ -71,6 +62,7 @@ class Daemon:
         self.watchings: list[Watching] = []
         # How many reports the watchers since stopped and replaced had published, so the generation never goes back.
         self.retired = 0
+        self.publisher = secrets.token_hex(16)
         self.asked = time.monotonic()
         self.open = 0
         # Requests are answered on threads of their own, so they count themselves in and out under this lock.
@@ -169,7 +161,7 @@ class Daemon:
             return {"error": str(error)}
         output = guarded(lambda: followed_output(event, self.root, reports, self.project))
         assert isinstance(output, dict), f"following {event.session_id} gave {output!r}, not hook output"
-        return {"generation": max(generation, self.generation()), "output": output}
+        return {"generation": reports[0].generation if reports else generation, "output": output}
 
     def published_after(self, since: int, wait: float) -> tuple[int, str | None]:
         """How many reports the watchers have published, once that is more than since or wait seconds have passed,
@@ -246,7 +238,7 @@ class Daemon:
         if generation <= since:
             return {"reports": [], "generation": since, "unchanged": True}
         reply = self.settled(restart=False)
-        reply["generation"] = max(generation, self.generation())
+        reply.setdefault("generation", generation)
         assert "error" in reply or reply["generation"] > since, f"changed answered generation {reply.get('generation')} after {since} with reports; answer a later one"
         return reply
 
@@ -280,6 +272,8 @@ class Daemon:
             return {"error": str(error)}
         # settle gives one report for each watcher it waited for; another client may have changed the list since.
         reply = reports_reply(reports, len(reports))
+        if reports:
+            reply["generation"] = reports[0].generation
         assert reply["watchers"] == len(reports), f"settled with {len(reports)} reports from {reply['watchers']} watchers; give one each"
         return reply
 
@@ -288,12 +282,11 @@ class Daemon:
         full suite with no watch command run again; an error saying why when there are none."""
         assert self.project.is_dir(), f"the daemon's project {self.project} is no longer a directory"
         try:
-            watchers = find_watchers(self.project)
-            reports = run_persistent_checks(self.project, watchers, self.root, self.settle)
+            version, reports = verified_reports(self.project, self.root, self.settle)
         except (ConfigurationError, WorkspaceChanged) as error:
             return {"error": str(error)}
-        reply = reports_reply(reports, len(watchers))
-        assert len(reports) <= len(watchers), f"{len(reports)} reports from {len(watchers)} checks; give one each at most"
+        reply = reports_reply(reports, len(reports))
+        assert all(r.checked == version for r in reports), f"mixed versions for {self.project}"
         return reply
 
     def settle(self, restart: bool = True) -> list[Report]:
@@ -303,13 +296,18 @@ class Daemon:
         start. restart starts again each watch command that has exited."""
         asked = time.monotonic()
         assert self.project.is_dir(), f"missing project {self.project}"
+        files: dict[str, str] = {}
         for _ in range(3):
+            files = file_versions(self.project)
             watchings, timed_out = self.settle_once(restart, asked)
             if watchings == self.watchings and not suites_changed(self.project, watchings):
+                generation = self.generation()
                 reports = latest_reports(watchings, timed_out)
-                assert len(reports) == len(watchings), f"settled with {len(reports)} reports from {len(watchings)} watchers"
-                return reports
-        raise WorkspaceChanged(f"Workspace {self.project} changed during three checks. Retry after edits stop.")
+                if len(reports) == len(watchings) and generation == self.generation() and watchings == self.watchings:
+                    assert all(each.checked for each in watchings), f"missing workspace version for {watchings}"
+                    return [replace(report, checked=each.checked, generation=generation, publisher=self.publisher)
+                            for each, report in zip(watchings, reports)]
+        raise overtaken(self.project, files)
 
     def settle_once(self, restart: bool, asked: float) -> tuple[list[Watching], set[int]]:
         """Wait for one workspace version, preserving the request deadline across retries."""

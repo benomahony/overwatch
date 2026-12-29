@@ -32,7 +32,7 @@ from gating import PolicyError, brings_in_files, protected_checks, read_gate, to
 from triage import InventoryError, parse_check, parse_inventory
 from records import TIMED_OUT, Checking, Event, Read, First, Report, Session, Settled, State, Step, digest_of
 from sessions import in_data, load_state, locked, save_state, state_path, touched_path, write_log
-from running import merged_reports, run_persistent_checks
+from running import merged_reports, superseded, verified_reports
 from messages import context_output, environment_message, failure_message, failure_status, gate_reason, is_regression, known_failures, recovery_message, report_key, status_part
 from workspace import WorkspaceChanged, commit_of, fingerprint, is_committed, repository_of
 from discovery import ConfigurationError, find_watchers, key_of, read_override
@@ -225,7 +225,7 @@ def new_environment(reports: tuple[Report, ...] | list[Report], told: tuple[str,
 def process_event(event: Event, root: Path, settled: Settled | None = None, repository: Path | None = None) -> dict[str, Any]:
     """The hook output for one event, saving the state it leaves in root. Hooks of one session can run at once, so
     each holds the session's lock from reading the state to saving it: the next one waits, then sees the saved
-    fingerprint and reuses the results instead of running the checks again. Where the daemon answers the event,
+    fingerprint and can reuse standalone results while consuming newer watcher publications. Where the daemon answers the event,
     settled gives its watchers' settled reports and repository the git repository it found holds the event."""
     cwd = repository if repository is not None else repository_of(Path(event.cwd or os.getcwd()).resolve())
     if cwd is None:
@@ -287,14 +287,15 @@ def checked_state(session: Session, cwd: Path, checking: Checking = Checking()) 
     if moved:
         old = replace(old, baseline={}, fingerprint=None, told=None, failed=False, signatures=())
     gate = read_gate(read_override(cwd))
-    before = fingerprint(cwd)
-    should_run = followed is None and old.fingerprint != before
-    reports = (merged_reports(followed, old.reports) if followed is not None else
-               run_persistent_checks(cwd, find_watchers(cwd), session.state.parent, settled) if should_run else old.reports)
+    if followed is None:
+        before, reports = verified_reports(cwd, session.state.parent, settled, () if moved else old.reports)
+    else:
+        before = old.fingerprint
+        reports = merged_reports(followed, old.reports)
     # A follower runs only the daemon's watchers and carries the last report of each other check over. Those checks
     # have not seen this workspace, so it keeps the fingerprint they last ran on and the next hook still reruns them,
     # as spec/Follower.tla's Follow keeps the saved version.
-    carried = followed is not None and len(reports) > len(followed)
+    carried = followed is not None
     # Read once the checks have run, as the session may have started editing while they did. Every read clears
     # edited, as in the model's ReadResults, so the marker goes once read.
     marker = touched_path(session.state)
@@ -306,12 +307,12 @@ def checked_state(session: Session, cwd: Path, checking: Checking = Checking()) 
     current = replace(
         report_state(reports, replace(old, touched=touched)),
         inherited=gate.inherited,
-        fingerprint=old.fingerprint if carried else before,
+        fingerprint=before,
         head=head,
         environment=(*told, *(report.environment for report in environment if report.environment)),
     )
     assert current.environment[:len(told)] == told, f"environment {current.environment} forgot what the agent was told; keep {told} first"
-    assert should_run or followed is not None or current.reports == old.reports, f"unchanged workspace {cwd} got new reports; reuse the saved ones"
+    assert carried or all(r.checked == before for r in reports), f"mixed workspace versions for {cwd}"
     assert not carried or current.fingerprint == old.fingerprint, f"a follower marked {cwd} checked for checks it carried over; keep their fingerprint"
     return Read(old, current, edited)
 
@@ -399,6 +400,9 @@ def followed_output(event: Event, root: Path, reports: list[Report], repository:
     read for the session event names as a hook reads them and saved in the same state in root."""
     assert repository.is_absolute() and root.is_absolute(), f"followed_output was given {repository} and data directory {root}; resolve both"
     with locked(state_path(event, repository, root), root) as session:
+        version = fingerprint(repository)
+        if superseded(reports, load_state(session).reports, version):
+            return {}
         read = checked_state(session, repository, Checking(followed=reports))
         output = report_output(event, read, session)
         save_state(session, read.current)

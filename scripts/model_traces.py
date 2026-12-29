@@ -29,13 +29,14 @@ CASES = [
     ('partial next build survives reading', [[], ['a'], ['b']], 'Build Read Start Edit Quiet Build Edit Quiet Partial Read Flush Build Read Flush'),
     ('recovery cancels unsent failure', [[], ['a'], []], 'Build Read Start Edit Quiet Build Read Edit Quiet Build Read Flush Complete'),
     ('recovery after notification', [[], ['a'], []], 'Build Read Start Edit Quiet Build Read Flush Edit Quiet Build Read Flush Complete'),
-    ('idle failure wakes once', [[], ['a'], ['a']], 'Build Read Start Edit Quiet Complete Build Read Flush Start Edit Quiet Build Read Flush'),
+    ('idle timeout wakes once', [[], [], ['a']], 'Build Read Start Complete Outside Quiet Tick Tick Timeout Read Flush Start Edit Quiet Build Read Flush'),
     ('partial summary is not a complete result', [[], ['a']], 'Build Read Start Edit Quiet PartialSummary Poll Build Read Flush'),
     ('partial initial summary cannot establish baseline', [[], ['a']], 'Start Edit PartialSummary Poll Build Read Flush'),
+    ('missed edit rechecks before completion', [[], ['a']], 'Build Read Start Edit Lose Wait Quiet Build Wait Read Complete'),
     ('completion stays guarded without tool progress', [[], ['a']], 'Build Read Start Edit Quiet Build Read Complete Complete Flush'),
     ('outside change does not wake', [[], ['a']], 'Build Read Outside Quiet Build Read Flush'),
     ('outside change waits for the next turn', [[], ['a']], 'Build Read Outside Quiet Build Read Flush Start Flush'),
-    ('outside change after a read edit does not wake', [[], [], ['a']], 'Build Read Start Edit Quiet Complete Build Read Flush Outside Quiet Build Read Flush'),
+    ('outside change after a read edit does not wake', [[], [], ['a']], 'Build Read Start Edit Quiet Build Read Flush Complete Outside Quiet Build Read Flush'),
 ]
 
 
@@ -65,7 +66,7 @@ EXPLORE_DEPTH = 14
 MAX_EDITS = 2
 # A build of an older version than head is named for it, so a replay builds that version without re-deriving `from`.
 STALE_BUILDS = [f'Build@{version}' for version in range(MAX_EDITS)]
-EXPLORED_EVENTS = {'Start', 'Edit', 'Outside', 'Move', 'Quiet', 'Tick', 'Timeout', 'Build', *STALE_BUILDS, 'Read', 'Flush', 'Complete'}
+EXPLORED_EVENTS = {'Lose', 'Start', 'Edit', 'Outside', 'Move', 'Quiet', 'Tick', 'Timeout', 'Build', *STALE_BUILDS, 'Read', 'Flush', 'Complete'}
 
 
 def tla_set(names: set[str]) -> str:
@@ -94,6 +95,8 @@ Action == CASE Event = "Start" -> TurnStarts
             [] Event = "Edit" -> Edit
             [] Event = "Outside" -> OutsideEdit
             [] Event = "Move" -> HeadMoves
+            [] Event = "Wait" -> turn = "running" /\ ~ENABLED VerifiedCompletion /\ UNCHANGED vars
+            [] Event = "Lose" -> LoseEvent
             [] Event = "Quiet" -> QuietElapses
             [] Event = "Build" -> RunEnds /\ pending'[Len(pending')].at = head
 STALE
@@ -101,7 +104,7 @@ STALE
             [] Event = "Timeout" -> TimesOut
             [] Event = "Read" -> ReadResults
             [] Event = "Flush" -> IF flush THEN Flush ELSE UNCHANGED vars
-            [] Event = "Complete" -> IF turn = "running" THEN TurnCompletes ELSE UNCHANGED vars
+            [] Event = "Complete" -> IF turn = "running" THEN VerifiedCompletion ELSE UNCHANGED vars
             [] Event \in {"Partial", "PartialSummary"} -> UNCHANGED vars
             [] Event = "Poll" -> pending = <<>> /\ UNCHANGED vars
 TraceNext == IF step < Len(Events[scenario])
@@ -135,13 +138,14 @@ Step(e) == CASE e = "Start" -> TurnStarts
              [] e = "Edit" -> Edit
              [] e = "Outside" -> OutsideEdit
              [] e = "Move" -> HeadMoves
+             [] e = "Lose" -> LoseEvent
              [] e = "Quiet" -> QuietElapses
              [] e = "Tick" -> Tick
              [] e = "Timeout" -> TimesOut
              [] e = "Read" -> ReadResults
              [] e = "Flush" -> Flush
-             [] e = "Complete" -> TurnCompletes
-Named == {"Start", "Edit", "Outside", "Move", "Quiet", "Tick", "Timeout", "Read", "Flush", "Complete"}
+             [] e = "Complete" -> VerifiedCompletion
+Named == {"Lose", "Start", "Edit", "Outside", "Move", "Quiet", "Tick", "Timeout", "Read", "Flush", "Complete"}
 ExploreInit == Init /\ history = <<>>
 ExploreNext == \/ \E e \in Named : Step(e) /\ history' = Append(history, e)
                \/ Built(head) /\ history' = Append(history, "Build")

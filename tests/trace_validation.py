@@ -130,7 +130,12 @@ class EngineTrace:
         guarded = output.get("hookSpecificOutput", {}).get("permissionDecision") == "deny"
         event = engine.Event("", "trace", "", "", {})
         with engine.locked(engine.state_path(event, self.project, self.data), self.data) as session:
-            reports = engine.load_state(session).reports
+            state = engine.load_state(session)
+            reports = state.reports
+            if "error" not in output:
+                version = engine.fingerprint(self.project)
+                assert state.fingerprint == version, f"guard saved {state.fingerprint} for workspace {version}"
+                assert all(r.checked == version for r in reports), f"guard consumed stale reports for {version}"
         failures = ["error"] if "error" in output else sorted(reports[0].failures) if reports and reports[0].failed else []
         self.log.append({"kind": "Observe", "known": bool(reports) or "error" in output, "failures": failures, "guarded": guarded})
 
@@ -154,8 +159,8 @@ class EngineTrace:
             self.turn = True
             self.hook("UserPromptSubmit")
         elif kind == "Complete":
-            self.log.append({"kind": "Complete"})
             self.turn = self.hook("Stop").get("decision") == "block"
+            self.log.append({"kind": "Complete"})
         elif kind == "Edit":
             # Codex runs an editing tool's PreToolUse before the tool itself, as the agent starts its edit.
             self.hook("PreToolUse", "Edit")
@@ -195,10 +200,10 @@ Env == CASE Entry.kind = "Edit" -> Edit
          [] Entry.kind = "Outside" -> OutsideEdit
          [] Entry.kind = "Move" -> HeadMoves
          [] Entry.kind = "Start" -> TurnStarts
-         [] Entry.kind = "Complete" -> TurnCompletes
+         [] Entry.kind = "Complete" -> VerifiedCompletion
          [] OTHER -> FALSE
-Seen == report.known = Entry.known /\ report.failures = Entry.failures /\ Guard = Entry.guarded
-Internal == QuietElapses \/ Tick \/ RunEnds \/ (TimesOut /\ start \in Hangs[scenario]) \/ ReadResults \/ Flush
+Seen == report.at = head /\ report.known = Entry.known /\ report.failures = Entry.failures /\ Guard = Entry.guarded
+Internal == LoseEvent \/ QuietElapses \/ Tick \/ RunEnds \/ (TimesOut /\ start \in Hangs[scenario]) \/ ReadResults \/ Flush
 ValNext == \/ i <= Len(Logs[scenario]) /\ Entry.kind # "Observe" /\ Env /\ i' = i + 1 /\ UNCHANGED scenario
            \/ i <= Len(Logs[scenario]) /\ Entry.kind = "Observe" /\ Seen /\ i' = i + 1 /\ UNCHANGED <<vars, scenario>>
            \/ Internal /\ UNCHANGED <<scenario, i>>

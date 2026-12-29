@@ -76,11 +76,16 @@ Colour codes are stripped before anything is read, since some tools (deno) print
 When a build fails, overwatch names the failing tests (or compile errors, where the tool prints them on one line, such as Rust's `error[E0308]: mismatched types`) at the top of the agent's report, and the first of them in the status line: `overwatch python ✗ 1 failed, 2 passed in 0.03s: tests/test_add.py::test_add`.
 A report longer than about 8,000 characters keeps its first quarter and the rest from its end, where cargo, go and pytest print what failed and why.
 
-For checks with both a baseline and a watch command, the daemon compares the workspace fingerprint with the one taken before the full suite started.
-If files changed, it replaces that watcher and runs the full suite again, even when the watch command missed an edit.
-This includes tracked and non-ignored untracked files, except untracked testmon databases and Python bytecode caches.
-After three attempts with concurrent changes it reports that verification could not finish.
-Watch-only commands still rely on activity and their settle interval.
+Before allowing completion or a protected action, the daemon checks that the workspace still matches the files the checks started on.
+It reuses standalone suite results for unchanged files and reads the latest watcher publications even when the files have not changed.
+A follower cannot replace a newer result from the same daemon or mark an edit as checked.
+
+If the workspace changes, the daemon restarts watch commands, including those without a baseline, and runs any configured full suite first.
+A watch-only command must produce a result on startup or it will time out.
+The fingerprint covers tracked and non-ignored untracked files, except untracked testmon databases and Python bytecode caches.
+It uses paths, sizes and modification times, with file contents for `.overwatch.json` so an unchanged save leaves watchers running.
+If edits overtake three attempts, completion and protected actions wait for another check, and the refusal names the files that changed.
+A check that writes a file git neither tracks nor ignores, such as a coverage report, changes the workspace each time it runs, so add what it writes to `.gitignore`.
 
 Python's watch command runs pytest under `--testmon`, which traces every call, so a wall-clock test, one asserting `took 87ms (limit: 50ms)` or reading `elapsed` or `perf_counter`, can fail in watch mode with nothing wrong in the code.
 Overwatch still reports such a failure, and adds a line saying that testmon slows it.
@@ -114,7 +119,8 @@ An entry names its marker file, its command, optionally a command that runs the 
 Optionally: `language`, to make it an alternative to the entries before it with the same one; `requires`, an executable that must be on `PATH`; `result`, the line to show when the build's result comes before the line that closes its report; and `failure`, a pattern matching each failing test, named by every group that matched, joined by a space.
 An entry with no watch command may leave out the summary and be read by its exit code.
 Patterns are JavaScript regexes, written as JSON strings.
-Codex, OpenCode, and Pi keep each watch command running in one daemon per project, after its full suite when it has one, which starts again any that exits, and reads their reports once every watcher has been inactive for a second, with no output and no change in its processes or their CPU time, so each report covers the files as they were when the hook asked; one still working when its `timeout` passes reports `timeout`, as a check run directly does.
+The daemon waits for one second of watcher inactivity by default, checking output, processes and CPU time before collecting reports.
+A command that outlives its `timeout` reports a timeout failure.
 
 ## Per-project override
 
