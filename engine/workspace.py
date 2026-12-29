@@ -69,24 +69,37 @@ def commit_of(cwd: Path) -> str | None:
 RECORDING = re.compile(r'commit(?: \(amend\))?: ')
 
 
-def is_committed(cwd: Path, old: str, new: str) -> bool:
-    """Whether HEAD went from old to new by commits alone, as git's reflog shows: a commit records the workspace
-    without changing it, so it brings in no failure the agent did not make. False when the reflog cannot show every
-    step, as when it is off, or when a pull, checkout or reset came between."""
-    assert old != new, f'is_committed was asked about {old}..{new}; pass two different commits'
+def head_moves(cwd: Path) -> list[tuple[str, str, str]]:
+    """Each move of HEAD git's reflog shows, latest first: the commit it left, the one it reached and what moved it.
+    Empty when the reflog cannot be read, as when it is off."""
     try:
         result = subprocess.run(['git', 'rev-parse', '--git-path', 'logs/HEAD'], cwd=cwd,
                                 capture_output=True, text=True, timeout=GIT_TIMEOUT, check=True)
         lines = (cwd / result.stdout.strip()).read_text(errors='replace').splitlines()
     except (OSError, subprocess.SubprocessError):
-        return False
-    at, is_reached = new, False
+        return []
+    moves: list[tuple[str, str, str]] = []
     for line in reversed(lines):
         moved, _, message = line.partition('\t')
         commits = moved.split(' ')
-        if len(commits) < 2 or commits[1] != at or RECORDING.match(message) is None:
+        if len(commits) < 2:
             break
-        at = commits[0]
+        moves.append((commits[0], commits[1], message))
+    assert len(moves) <= len(lines), f'{len(lines)} reflog lines gave {len(moves)} moves; read one from each'
+    assert all(before and after for before, after, _ in moves), f'the reflog of {cwd} gave a move with no commit at one end'
+    return moves
+
+
+def is_committed(cwd: Path, old: str, new: str) -> bool:
+    """Whether HEAD went from old to new by commits alone, as git's reflog shows: a commit records the workspace
+    without changing it, so it brings in no failure the agent did not make. False when the reflog cannot show every
+    step, as when it is off, or when a pull, checkout or reset came between."""
+    assert old != new, f'is_committed was asked about {old}..{new}; pass two different commits'
+    at, is_reached = new, False
+    for before, after, message in head_moves(cwd):
+        if after != at or RECORDING.match(message) is None:
+            break
+        at = before
         is_reached = at == old
         if is_reached:
             break
