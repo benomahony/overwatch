@@ -9,7 +9,6 @@ import ast
 import json
 import os
 import re
-import statistics
 import subprocess
 import sys
 import time
@@ -39,8 +38,8 @@ NVIM_PROCESS = re.compile(r"\bvim\.system\b|\bvim\.fn\.(?:jobstart|system)\b|\bv
 # Measured on an M-series Mac: Python starts in 15ms and the hook answers in 35ms, against 90ms when the hook loaded
 # the engine itself.
 HOOK_BUDGET_SECONDS = 0.04
-# How many times each is timed; the median is compared, so one slow start does not decide it.
-RUNS = 11
+# How many times each is timed. The fastest runs are compared, since other work on the machine only ever adds time.
+RUNS = 21
 
 
 def source(relative: str) -> str:
@@ -62,16 +61,17 @@ def imported(relative: str) -> set[str]:
     return names
 
 
-def median_seconds(argv: list[str], stdin: str, env: dict[str, str]) -> float:
-    """The median time, over RUNS runs, argv takes to answer stdin and exit successfully."""
-    assert argv and RUNS % 2 == 1, f"time {argv} an odd number of times, not {RUNS}, so the median is one run"
-    times = []
+def fastest_seconds(commands: list[tuple[list[str], str]], env: dict[str, str]) -> list[float]:
+    """The shortest time each command, an argv and its stdin, takes to exit successfully, over RUNS runs in turn."""
+    assert commands and RUNS > 0, f"time at least one of {commands} at least once, not {RUNS} times"
+    fastest = [float("inf")] * len(commands)
     for _ in range(RUNS):
-        started = time.perf_counter()
-        subprocess.run(argv, input=stdin, env=env, capture_output=True, text=True, check=True, timeout=30)
-        times.append(time.perf_counter() - started)
-    assert len(times) == RUNS, f"timed {len(times)} runs of {argv}, not {RUNS}"
-    return statistics.median(times)
+        for index, (argv, stdin) in enumerate(commands):
+            started = time.perf_counter()
+            subprocess.run(argv, input=stdin, env=env, capture_output=True, text=True, check=True, timeout=30)
+            fastest[index] = min(fastest[index], time.perf_counter() - started)
+    assert max(fastest) < float("inf"), f"a command of {commands} was never timed: {fastest}"
+    return fastest
 
 
 def warm_codex_hook(test: unittest.TestCase) -> tuple[list[str], str, dict[str, str]]:
@@ -124,8 +124,9 @@ class ArchitectureTests(unittest.TestCase):
 
     def test_the_codex_hook_answers_within_its_budget_of_a_bare_python_start(self) -> None:
         hook, event, env = warm_codex_hook(self)
-        bare = median_seconds([sys.executable, "-c", "pass"], "", env)
-        self.assertLess(median_seconds(hook, event, env), bare + HOOK_BUDGET_SECONDS)
+        bare, answered = fastest_seconds([([sys.executable, "-c", "pass"], ""), (hook, event)], env)
+        self.assertLess(answered, bare + HOOK_BUDGET_SECONDS)
+
 
 if __name__ == "__main__":
     unittest.main()
