@@ -33,7 +33,7 @@ from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 
-from discovery import OVERRIDE_PATH, ConfigurationError, Watcher, find_watchers, key_of, seconds_of
+from discovery import ConfigurationError, Watcher, find_watchers, key_of, seconds_of
 from asking import latest
 from client import ask, data_root, engine_version, is_outdated, socket_path, try_exclusive
 from protocol import FOLLOW_SECONDS, Server, reports_reply, waiting_problem
@@ -41,7 +41,7 @@ from engine import Event, answer_event, event_from, followed_output, guarded
 from reading import command_line
 from records import Report
 from running import COMMAND_TIMEOUT, TimedOut, run_persistent_checks, timed_out_report
-from watching import Watching
+from watching import Watching, is_superseded
 from workspace import repository_of
 
 # How long a daemon waits for its next client before it stops.
@@ -358,18 +358,6 @@ class Daemon:
                 break
         assert len(settled) + len(timed_out) == len(watchings), f"stopped waiting with {len(watchings) - len(settled) - len(timed_out)} watchers neither settled nor timed out"
         return timed_out
-
-def is_superseded(watching: Watching, configured: dict[str, Watcher]) -> bool:
-    """Whether watching's watcher runs on what .overwatch.json no longer says: configured, the project's watchers as
-    it now configures them by key, gives it other settings, or lacks it though .overwatch.json defined it, since its
-    entry was removed, renamed or turned off. Any other watcher no longer found is not, as it keeps running."""
-    key = watching.key
-    assert all(key_of(watcher["name"], watcher.get("dir")) == each for each, watcher in configured.items()), f"configured holds watchers under other keys: {sorted(configured)}"
-    assert watching.watcher.get("argv"), f"{key} runs with no watch command; the daemon runs only watchers with one"
-    if key not in configured:
-        return watching.watcher["marker"] == OVERRIDE_PATH
-    return configured[key] != watching.watcher
-
 
 def serve(project: Path, root: Path, idle: float) -> None:
     """Runs project's watchers and answers clients until none has asked for idle seconds; returns at once when another

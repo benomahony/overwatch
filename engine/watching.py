@@ -11,7 +11,7 @@ from pathlib import Path
 import subprocess
 import threading
 
-from discovery import Watcher, key_of, subproject
+from discovery import OVERRIDE_PATH, Watcher, key_of, subproject
 from reading import command_line, last_build, read_report
 from records import Report
 from running import TERMINATE_GRACE, signal_session, unmatched
@@ -189,3 +189,15 @@ class Watching:
                 signal_session(process, signal.SIGKILL)
                 self.thread.join()
         assert process is None or process.poll() is not None, f"{self.watcher['name']} still runs after stop"
+
+
+def is_superseded(watching: Watching, configured: dict[str, Watcher]) -> bool:
+    """Whether watching's watcher runs on what .overwatch.json no longer says: configured, the project's watchers as
+    it now configures them by key, gives it other settings, or lacks it though .overwatch.json defined it, since its
+    entry was removed, renamed or turned off. Any other watcher no longer found is not, as it keeps running."""
+    key = watching.key
+    assert all(key_of(watcher["name"], watcher.get("dir")) == each for each, watcher in configured.items()), f"configured holds watchers under other keys: {sorted(configured)}"
+    assert watching.watcher.get("argv"), f"{key} runs with no watch command; the daemon runs only watchers with one"
+    if key not in configured:
+        return watching.watcher["marker"] == OVERRIDE_PATH
+    return configured[key] != watching.watcher
