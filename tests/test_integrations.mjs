@@ -89,6 +89,24 @@ test("OpenCode V2 checks edits and adds a cached failure to model context", asyn
   assert.equal(event.system.at(-1).text, "fix the test")
 })
 
+test("OpenCode V2 tells what lasts when another answer comes before the model's next call", async () => {
+  const lasting = "inherited failures were fixed and are back"
+  const answers = [
+    { hookSpecificOutput: { additionalContext: `new failure\n\n${lasting}` }, overwatch: { guarded: true, lasting } },
+    { hookSpecificOutput: { additionalContext: "green again" }, overwatch: { guarded: false } },
+    {},
+    {},
+  ]
+  const hooks = await v2Hooks(async () => answers.shift())
+  for (const id of ["1", "2"]) await hooks["tool:execute.after"]({ sessionID: "session", tool: "edit", id, input: {} })
+  const first = { sessionID: "session", system: [] }
+  await hooks["session:context"](first)
+  assert.deepEqual(first.system.map(({ text }) => text), [`${lasting}\n\ngreen again`])
+  const second = { sessionID: "session", system: [] }
+  await hooks["session:context"](second)
+  assert.deepEqual(second.system, [])
+})
+
 test("Pi appends failures and guards settlement until the check passes", async () => {
   const handlers = {}
   const pi = { on: (name, handler) => { handlers[name] = handler } }

@@ -11,26 +11,34 @@ export class SessionDelivery {
 
   stateOf(id) {
     assert(typeof id === 'string' && id !== '', `delivery session ${id} must have an ID`)
-    if (!this.sessions.has(id)) this.sessions.set(id, { pending: undefined, correction: undefined, isCorrectionPass: false, isEditedSinceCorrection: false, closed: false })
+    if (!this.sessions.has(id)) this.sessions.set(id, { pending: undefined, lasting: [], correction: undefined, isCorrectionPass: false, isEditedSinceCorrection: false, closed: false })
     const state = this.sessions.get(id)
     assert(state !== undefined, `delivery session ${id} was not initialized`)
     return state
   }
 
+  /**
+   * Holds what output tells the agent until take. Newer news replaces older, and passing checks clear it, but what the
+   * engine calls lasting is kept, as it will not be said again.
+   */
   observe(id, output) {
     assert(output !== null && typeof output === 'object', `delivery output for ${id} must be an object`)
     const state = this.stateOf(id)
     if (output.overwatch?.guarded === false) { state.pending = undefined; state.correction = undefined }
     const message = contextOf(output)
-    if (message) state.pending = message
+    const lasting = output.overwatch?.lasting
+    assert(lasting === undefined || message?.endsWith(lasting), `the lasting part ${lasting} for ${id} does not end its context ${message}`)
+    if (message) state.pending = lasting === undefined ? message : message.slice(0, -lasting.length).trimEnd()
+    if (lasting !== undefined) state.lasting = [...state.lasting, lasting]
     assert(state.pending === undefined || typeof state.pending === 'string', `delivery pending context for ${id} must be text`)
   }
 
   take(id) {
     const state = this.stateOf(id)
-    const text = state.pending
+    const text = [...state.lasting, state.pending].filter(Boolean).join('\n\n') || undefined
     assert(text === undefined || typeof text === 'string', `pending delivery for ${id} is ${typeof text}`)
     state.pending = undefined
+    state.lasting = []
     assert(state.pending === undefined, `delivery for ${id} was not consumed`)
     return text
   }
