@@ -2,6 +2,8 @@
   "FailurePolicy",
   "Overwatch",
   "Follower",
+  "Daemon",
+  "Remote",
   "IntegrationContract",
   "IntegrationLifecycle"
 ]

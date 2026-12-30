@@ -3,21 +3,23 @@
 .description = "The complete TLA+ specification, typeset from its source.",
 .date = .date("2026-10-21T00:00:04"),
 .layout = "page.shtml",
-.custom = .{ .modules = [.{ .name = "FailurePolicy", .pdf = "spec/FailurePolicy.pdf" }, .{ .name = "Overwatch", .pdf = "spec/Overwatch.pdf" }, .{ .name = "Follower", .pdf = "spec/Follower.pdf" }, .{ .name = "IntegrationContract", .pdf = "spec/IntegrationContract.pdf" }, .{ .name = "IntegrationLifecycle", .pdf = "spec/IntegrationLifecycle.pdf" }] },
+.custom = .{ .modules = [.{ .name = "FailurePolicy", .pdf = "spec/FailurePolicy.pdf" }, .{ .name = "Overwatch", .pdf = "spec/Overwatch.pdf" }, .{ .name = "Follower", .pdf = "spec/Follower.pdf" }, .{ .name = "Daemon", .pdf = "spec/Daemon.pdf" }, .{ .name = "Remote", .pdf = "spec/Remote.pdf" }, .{ .name = "IntegrationContract", .pdf = "spec/IntegrationContract.pdf" }, .{ .name = "IntegrationLifecycle", .pdf = "spec/IntegrationLifecycle.pdf" }] },
 ---
 
 
 The specification covers Claude Code, Codex, OpenCode 1, OpenCode 2, Pi, and Neovim.
 Their different host capabilities are explicit contracts, not exceptions in a shared test adapter.
 
-The package reading order is declared once in `modules.json`: shared failure policy, result state machine, follower, host contract, then the lifecycle instance.
+The package reading order is declared once in `modules.json`: shared failure policy, result state machine, follower, shared daemon, remote runs, host contract, then the lifecycle instance.
 Documentation and typesetting use that order.
 Section headings and explanations live in ordinary TLA+ comments in the modules; the typeset modules on the Spec page carry those comments with every definition, without a parallel guide.
 
-There are two layers:
+There are two layers, and two modules about what they take as given:
 
 - `Overwatch.tla` models workspace versions, inherited baselines, runs, buffered results, and notification ordering. A read consumes the newest completed result, preserves unfinished output, and never makes the agent's edits inherited debt. `Follower.tla` completes the result layer for the daemon's follower: checks the daemon runs and suites only hooks run share the one version a session saves as checked, and a follower's read carries a suite's report over without saving the workspace's version for it, so the next hook read still reruns the suite.
 - `IntegrationContract.tla` models requests and responses, check contention, selected checks, inherited-finding policy, report delivery, completion feedback, shutdown, and restart. `IntegrationLifecycle.cfg` checks another bounded instance of this same contract with a restart. Both layers use `FailurePolicy.tla`; they do not maintain independent definitions of a regression.
+- `Daemon.tla` models how every client in a worktree comes to share the one daemon the other modules assume: clients that ask at once, a daemon that stops or is killed as one asks, and clients of a newer release that replace an outdated one. It checks that a worktree's checks never run twice, that only an outdated daemon is replaced, and that every client that asks is answered.
+- `Remote.tla` models what a session makes of runs of commits already sent to a remote, which `ci` reports from GitHub Actions: which failures it is told of, and which hold its completion.
 
 Failure atoms represent what a runner exposes: named identities or count slots for summary-only checkers.
 The model cannot recover identities that the runner does not emit.
@@ -42,9 +44,9 @@ Completed tool work can permit one fresh correction request for unchanged findin
 
 The interface model represents notification counters as failure deliveries, not every log line, inherited-backlog notice, or recovery message.
 
-The models describe checks on the workspace's files, whose results belong to a version of it.
-A checker with a `remote` in `watchers.json`, such as `ci`, reports runs of commits already sent to a remote, so its results have no workspace version and stay outside both models.
-`engine/remote.py` holds their rules: no baseline, each failure told once, and completion guarded only for a commit the session made that it has not answered with another.
+The two layers describe checks on the workspace's files, whose results belong to a version of it.
+A checker with a `remote` in `watchers.json`, such as `ci`, reports runs of commits already sent to a remote, so its results have no workspace version, and `Remote.tla` models them apart.
+They have no baseline, each failure is told once, and completion is guarded only for a commit the session made that it has not answered with another; `engine/remote.py` holds the same rules, its `Remote` record named as the model's variables are.
 Completion decisions, queued corrections, warnings, and idle wakeups are distinct observations.
 In particular, an OpenCode 1 warning is never recorded as a blocked completion.
 
@@ -61,6 +63,12 @@ A difference between the last run start and the workspace version still enables 
 
 The result layer checks result ordering, correspondence to a checked version, baseline isolation, eventual check completion, and eventual reporting of regressions.
 It also checks that the version a session saves as checked is always one its suites ran on, and that a suite runs on every edit however the follower's reads and the hooks' reads interleave.
+
+The daemon model checks clients of two releases in two worktrees, each asking twice, with a daemon killed at most once.
+It needs four process identifiers: with three, a killed daemon and two waiting clients can refer to them all, and TLC reports a deadlock the program does not have.
+Its liveness assumes that a daemon waits longer for its next client than a client takes to reach it, as `IDLE_SECONDS` and `TICK_SECONDS` do.
+`tests/test_daemon_sharing.py` runs the real client in the orders that once broke those properties.
+The wall-clock limit after which a client gives up, `START_SECONDS`, is outside the model.
 
 The interface layer checks that inspection and repair responses are enabled while a check is held, that those responses are allowed, that host capabilities determine completion feedback, that editor paths never invent agent gates, that pending context is current, that a failure counts as told only once the model has received it, that queued corrections are deduplicated, and that closed sessions stay silent.
 It also checks response and delivery liveness.
@@ -88,7 +96,7 @@ Both scripts contain input programs; TLC computes the expected observations.
 - OpenCode and Pi run native callbacks through the real shared checker. Held-check requests, deferred context, persistent status, and correction counts are observed at their public callbacks.
 - Neovim runs the plugin against a real daemon and fake checks, checking status, editor actions, and that a reply arriving after shutdown changes nothing.
 
-CI model-checks both layers and the lifecycle instance, verifies generated expectations, and runs all six adapters.
+CI model-checks every configuration in `spec/`, verifies generated expectations, and runs all six adapters.
 Changes should fix code against the contracts.
 A spec change requires an intentional behavior or capability change, not a workaround for a failing implementation.
 
@@ -112,6 +120,9 @@ In `IntegrationContract.tla`, `reports` and `baseline` contain per-check finding
 
 An action such as `Respond` describes one transition.
 A primed variable such as `reply'` is its value after the transition; `UNCHANGED` lists values that the action preserves.
+In `Daemon.tla`, `holder` is the process holding a worktree's lock and `socket` the daemon that last listened there; they differ when one was killed.
+In `Remote.tla`, `told`, `answered`, and `guarding` divide the failures a session knows of by what its agent has heard and done about them.
+
 `Init` defines possible starting states, and `Next` chooses a permitted action.
 Invariants hold in every reachable state.
 Temporal properties describe progress across a sequence of states.
@@ -142,6 +153,9 @@ Run each configuration separately so that its state directory is isolated:
 
 ```sh
 java -cp /path/to/tla2tools.jar tlc2.TLC -metadir /tmp/overwatch-results -config spec/Overwatch.cfg spec/Overwatch.tla
+java -cp /path/to/tla2tools.jar tlc2.TLC -metadir /tmp/overwatch-follower -config spec/Follower.cfg spec/Follower.tla
+java -cp /path/to/tla2tools.jar tlc2.TLC -metadir /tmp/overwatch-daemon -config spec/Daemon.cfg spec/Daemon.tla
+java -cp /path/to/tla2tools.jar tlc2.TLC -metadir /tmp/overwatch-remote -config spec/Remote.cfg spec/Remote.tla
 java -cp /path/to/tla2tools.jar tlc2.TLC -metadir /tmp/overwatch-hosts -config spec/IntegrationContract.cfg spec/IntegrationContract.tla
 java -cp /path/to/tla2tools.jar tlc2.TLC -metadir /tmp/overwatch-lifecycle -config spec/IntegrationLifecycle.cfg spec/IntegrationLifecycle.tla
 python3 scripts/model_traces.py --jar /path/to/tla2tools.jar --check
@@ -171,6 +185,8 @@ Edit the TLA+ source when changing the specification.
 
 | Artifact | Format |
 | --- | --- |
+| [Daemon.cfg](https://raw.githubusercontent.com/benomahony/overwatch/main/spec/Daemon.cfg) | cfg |
+| [Daemon.tla](https://raw.githubusercontent.com/benomahony/overwatch/main/spec/Daemon.tla) | tla |
 | [FailurePolicy.tla](https://raw.githubusercontent.com/benomahony/overwatch/main/spec/FailurePolicy.tla) | tla |
 | [Follower.cfg](https://raw.githubusercontent.com/benomahony/overwatch/main/spec/Follower.cfg) | cfg |
 | [Follower.tla](https://raw.githubusercontent.com/benomahony/overwatch/main/spec/Follower.tla) | tla |
@@ -180,4 +196,6 @@ Edit the TLA+ source when changing the specification.
 | [IntegrationLifecycle.tla](https://raw.githubusercontent.com/benomahony/overwatch/main/spec/IntegrationLifecycle.tla) | tla |
 | [Overwatch.cfg](https://raw.githubusercontent.com/benomahony/overwatch/main/spec/Overwatch.cfg) | cfg |
 | [Overwatch.tla](https://raw.githubusercontent.com/benomahony/overwatch/main/spec/Overwatch.tla) | tla |
+| [Remote.cfg](https://raw.githubusercontent.com/benomahony/overwatch/main/spec/Remote.cfg) | cfg |
+| [Remote.tla](https://raw.githubusercontent.com/benomahony/overwatch/main/spec/Remote.tla) | tla |
 | [modules.json](https://raw.githubusercontent.com/benomahony/overwatch/main/spec/modules.json) | json |

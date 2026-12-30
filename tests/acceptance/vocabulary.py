@@ -29,16 +29,16 @@ STATES: dict[str, tuple[str, ...]] = {
     "one correction is queued": ("corrections", "CorrectionRequestsAreDeduplicated"),
     "a second correction is queued": ("corrections", "CorrectionRequestsAreDeduplicated"),
     "the turn ends": ("inTurn", "EndsTurn"),
-    "a workflow failed on the upstream branch": (),
-    "another passed on the same commit": (),
-    "the session is told once of the failed workflow's job with its run address": (),
-    "the session has made a commit": ("head",),
-    "the denial names the failed workflow's job with its run address": (),
-    "completion is allowed once the session commits a fix": ("Guard",),
-    "an editor is connected to the project's daemon": (),
-    "the session joins that daemon": (),
-    "each check has started once": (),
-    "the worktree has a daemon of its own": (),
+    "a workflow failed on the upstream branch": ("Failing",),
+    "another passed on the same commit": ("run",),
+    "the session is told once of the failed workflow's job with its run address": ("told", "EachFailureIsToldOnce"),
+    "the session has made a commit": ("Made",),
+    "the denial names the failed workflow's job with its run address": ("told",),
+    "completion is allowed once the session commits a fix": ("MayFinish", "CommittingAgainReleases"),
+    "an editor is connected to the project's daemon": ("Answer",),
+    "the session joins that daemon": ("Answer", "OneDaemonPerWorktree"),
+    "each check has started once": ("ChecksRunUnderTheLock",),
+    "the worktree has a daemon of its own": ("OneDaemonPerWorktree",),
 }
 
 ACTIONS: dict[str, tuple[str, ...]] = {
@@ -68,10 +68,10 @@ ACTIONS: dict[str, tuple[str, ...]] = {
     "the session restarts": ("Restart",),
     "the session resumes": ("Restart",),
     "the agent requests completion": ("Request", "Respond"),
-    "a session starts": (),
-    "a workflow fails on that commit": (),
-    "a session starts in a directory inside the project": (),
-    "a session starts in another worktree of the repository": (),
+    "a session starts": ("Read",),
+    "a workflow fails on that commit": ("RunEnds",),
+    "a session starts in a directory inside the project": ("Ask",),
+    "a session starts in another worktree of the repository": ("Ask",),
 }
 
 
