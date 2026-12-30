@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { daemonCheck, serialChecker } from "../engine/check.js"
-import { stopDaemons } from "./fixtures/daemons.mjs"
+import { daemonPids, stopDaemons } from "./fixtures/daemons.mjs"
 
 /**
  * A git project whose only watcher is a full suite that writes the process id of whatever started it to parent, and
@@ -66,10 +66,9 @@ function breakOverride(directory) {
 
 /** The process id the daemon serving data wrote into the lock it holds. */
 function daemonPid(data) {
-  const locks = readdirSync(data).filter(name => /^daemon-.*\.lock$/.test(name))
-  assert.equal(locks.length, 1, `data directory ${data} holds locks ${locks}; one project's checks start one daemon`)
-  const pid = Number(readFileSync(join(data, locks[0]), "utf8").trim())
-  assert(pid > 0, `the lock ${locks[0]} names no daemon`)
+  const [pid, ...others] = daemonPids(data)
+  assert(pid > 0, `no daemon holds a lock in ${data}; one project's checks start one`)
+  assert.deepEqual(others, [], `data directory ${data} holds more daemons than one project's`)
   return pid
 }
 
