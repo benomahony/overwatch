@@ -21,7 +21,8 @@ import asking
 import daemon
 from daemons import eventually, fixture_project
 
-# The fixture watcher: names its process, fails, then passes once the test lets it, and keeps running.
+# The fixture watcher: names its process, fails, then passes once the test lets it, and keeps running. It exits once its
+# directory is gone, so a killed test run, which never lets it pass, leaves no process behind.
 WATCH = textwrap.dedent(
     """
     import os, sys, time
@@ -29,6 +30,8 @@ WATCH = textwrap.dedent(
     Path(sys.argv[1]).write_text(str(os.getpid()))
     print("RESULT: FAIL", flush=True)
     while not Path(sys.argv[2]).exists():
+        if not Path(__file__).exists():
+            sys.exit()
         time.sleep(0.05)
     print("RESULT: PASS", flush=True)
     time.sleep(60)

@@ -61,6 +61,8 @@ print("RESULT: PASS")
 from pathlib import Path
 print("RESULT: PASS", flush=True)
 while not Path({str(self.fixed)!r}).exists():
+    if not Path({str(self.fixed.parent)!r}).exists():
+        raise SystemExit
     time.sleep(.02)
 print("RESULT: FAIL", flush=True)
 time.sleep(30)
