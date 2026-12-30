@@ -47,6 +47,12 @@ def signal_session(process: subprocess.Popen[bytes], number: signal.Signals) -> 
     except ProcessLookupError:
         # Every process of the session has exited already, so there is nothing left to stop.
         return
+    except PermissionError:
+        # macOS answers so, rather than finding no process, while those that exited wait to be reaped. Only a process
+        # running as someone else is truly refused.
+        listed = subprocess.run(["ps", "-o", "uid=", "-g", str(process.pid)], capture_output=True, text=True)
+        if any(int(owner) != os.geteuid() for owner in listed.stdout.split()):
+            raise
 
 
 def terminate(process: subprocess.Popen[bytes]) -> bytes:
