@@ -176,7 +176,10 @@ class CodexHookTests(CodexHook):
         self.assertEqual(triage.parse_inventory(json.loads(read(inventory))), ())
         self.tool("go", "\n".join([failures[0], "FAIL"]), 1, (passing, 0))
         write(self.cwd / "edit.txt", "broken again", "fixed")
-        self.assertEqual(self.send_hook("PostToolUse")[0], {})
+        told = self.send_hook("PostToolUse")[0]["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("were fixed and are back", told)
+        self.assertIn("Failing: `TestCase0`.", told)
+        self.assertEqual(self.send_hook("Stop")[0], {})
         [listed] = triage.parse_inventory(json.loads(read(inventory)))
         self.assertEqual(len(listed.issues), 1)
         self.assertIn("TestCase9999", read(Path(listed.log)))

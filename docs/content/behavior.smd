@@ -29,9 +29,9 @@ Each capability groups the features that deliver it, and each scenario is tagged
 [View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L12)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L98).
-- [And]($text.attrs('given')) [The checker cannot start a new run](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L266).
-- [When]($text.attrs('when')) [The agent requests inspection](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L273).
-- [Then]($text.attrs('then')) [Inspection is allowed and no check starts](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L279).
+- [And]($text.attrs('given')) [The checker cannot start a new run](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L281).
+- [When]($text.attrs('when')) [The agent requests inspection](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L288).
+- [Then]($text.attrs('then')) [Inspection is allowed and no check starts](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L294).
 
 ### [Strict inherited-finding policy still permits inspection]($section.id('strict-inherited-finding-policy-still-permits-inspection').attrs('verified'))
 
@@ -59,10 +59,10 @@ Each capability groups the features that deliver it, and each scenario is tagged
 [Codex]($text.attrs('agent')) [check-scope]($text.attrs('tag'))
 [View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L29)
 
-- [Given]($text.attrs('given')) [Publication selects a passing check](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L251).
+- [Given]($text.attrs('given')) [Publication selects a passing check](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L266).
 - [And]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L98).
 - [When]($text.attrs('when')) [The agent requests completion, publication and inspection](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L192).
-- [Then]($text.attrs('then')) [Publication is allowed and completion is guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L261).
+- [Then]($text.attrs('then')) [Publication is allowed and completion is guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L276).
 
 ### [Denied publication does not restart corrections]($section.id('denied-publication-does-not-restart-corrections').attrs('verified'))
 
@@ -99,21 +99,30 @@ Each capability groups the features that deliver it, and each scenario is tagged
 - [When]($text.attrs('when')) [A check finishes with another new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L205).
 - [Then]($text.attrs('then')) [Completion is guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L212).
 
+### [An inherited failure that was fixed and comes back is told once]($section.id('an-inherited-failure-that-was-fixed-and-comes-back-is-told-once').attrs('verified'))
+
+[Codex]($text.attrs('agent')) [baseline]($text.attrs('tag')) [ratchet]($text.attrs('tag'))
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L52)
+
+- [Given]($text.attrs('given')) [The check reports only inherited findings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L172).
+- [When]($text.attrs('when')) [A check finishes passing, then the fix is reverted](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L218).
+- [Then]($text.attrs('then')) [The agent is told once that the findings are back and completion is allowed](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L227).
+
 ### [A commit made with a failing edit does not hide the failure]($section.id('a-commit-made-with-a-failing-edit-does-not-hide-the-failure').attrs('verified'))
 
 [Codex]($text.attrs('agent')) [baseline]($text.attrs('tag')) [regressions]($text.attrs('tag')) [commits]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L52)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L57)
 
-- [Given]($text.attrs('given')) [The project is committed and the check passes](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L229).
-- [When]($text.attrs('when')) [One tool call brings a new failure and commits it](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L236).
-- [Then]($text.attrs('then')) [The failure is reported as new and completion is guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L244).
+- [Given]($text.attrs('given')) [The project is committed and the check passes](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L244).
+- [When]($text.attrs('when')) [One tool call brings a new failure and commits it](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L251).
+- [Then]($text.attrs('then')) [The failure is reported as new and completion is guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L259).
 
 ## [Changed-code cleanup]($section.id('changed-code-cleanup'))
 
 ### [Editing a function activates its inherited findings]($section.id('editing-a-function-activates-its-inherited-findings').attrs('proposed'))
 
 [changed-code]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L57)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L62)
 
 - [Given]($text.attrs('given')) A function has three inherited warnings and another function has twelve.
 - [When]($text.attrs('when')) The agent changes the first function.
@@ -123,7 +132,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Changed code activates the cross-file findings it participates in]($section.id('changed-code-activates-the-cross-file-findings-it-participates-in').attrs('proposed'))
 
 [changed-code]($text.attrs('tag')) [cross-file]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L63)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L68)
 
 - [Given]($text.attrs('given')) An inherited finding involves functions in two files.
 - [When]($text.attrs('when')) The agent changes one of those participating functions.
@@ -132,7 +141,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Disabling a rule is not a resolution]($section.id('disabling-a-rule-is-not-a-resolution').attrs('proposed'))
 
 [rules]($text.attrs('tag')) [resolution]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L68)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L73)
 
 - [Given]($text.attrs('given')) A finding requires cleanup in changed code.
 - [When]($text.attrs('when')) Its rule is disabled or its source path is excluded.
@@ -143,7 +152,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Moving a finding preserves its identity and age]($section.id('moving-a-finding-preserves-its-identity-and-age').attrs('proposed'))
 
 [identity]($text.attrs('tag')) [age]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L73)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L78)
 
 - [Given]($text.attrs('given')) An inherited finding has a recorded identity and first-seen date.
 - [When]($text.attrs('when')) Unrelated lines are inserted above it or the agent session restarts.
@@ -152,7 +161,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Untouched debt escalates at its configured deadline]($section.id('untouched-debt-escalates-at-its-configured-deadline').attrs('proposed'))
 
 [age]($text.attrs('tag')) [deadlines]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L78)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L83)
 
 - [Given]($text.attrs('given')) An inherited finding has a project-configured deadline.
 - [When]($text.attrs('when')) A check runs after that deadline.
@@ -163,7 +172,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A workflow already red on GitHub is reported once]($section.id('a-workflow-already-red-on-github-is-reported-once').attrs('verified'))
 
 [Codex]($text.attrs('agent')) [ci]($text.attrs('tag')) [baseline]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L83)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L88)
 
 - [Given]($text.attrs('given')) [A workflow failed on the upstream branch and another passed on the same commit](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L25).
 - [When]($text.attrs('when')) [A session starts, then the agent requests completion](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L50).
@@ -172,7 +181,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A run that fails on the session's own commit guards completion]($section.id('a-run-that-fails-on-the-sessions-own-commit-guards-completion').attrs('verified'))
 
 [Codex]($text.attrs('agent')) [ci]($text.attrs('tag')) [completion]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L88)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L93)
 
 - [Given]($text.attrs('given')) [The session has made a commit](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L39).
 - [When]($text.attrs('when')) [A workflow fails on that commit, then the agent requests completion](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L69).
@@ -185,7 +194,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Every client in a codebase shares one daemon]($section.id('every-client-in-a-codebase-shares-one-daemon').attrs('verified'))
 
 [Codex]($text.attrs('agent')) [daemon]($text.attrs('tag')) [clients]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L93)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L98)
 
 - [Given]($text.attrs('given')) [An editor is connected to the project's daemon](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/sharing_steps.py#L54).
 - [When]($text.attrs('when')) [A session starts in a directory inside the project](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/sharing_steps.py#L69).
@@ -194,7 +203,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Another worktree has a daemon of its own]($section.id('another-worktree-has-a-daemon-of-its-own').attrs('verified'))
 
 [Codex]($text.attrs('agent')) [daemon]($text.attrs('tag')) [worktrees]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L98)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L103)
 
 - [Given]($text.attrs('given')) [An editor is connected to the project's daemon](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/sharing_steps.py#L54).
 - [When]($text.attrs('when')) [A session starts in another worktree of the repository](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/sharing_steps.py#L84).
@@ -207,7 +216,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Successful checks release the failure gate]($section.id('successful-checks-release-the-failure-gate').attrs('verified'))
 
 [Codex]($text.attrs('agent')) [recovery]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L103)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L108)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L98).
 - [When]($text.attrs('when')) [A check finishes passing](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L159).
@@ -216,7 +225,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Passing checks release a queued correction]($section.id('passing-checks-release-a-queued-correction').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [recovery]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L108)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L113)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The correction turn starts, then a check finishes passing, then the agent requests publication](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -227,7 +236,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Gates follow each watcher's recovery]($section.id('gates-follow-each-watchers-recovery').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [check-scope]($text.attrs('tag')) [recovery]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L113)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L118)
 
 - [Given]($text.attrs('given')) [Two checks report new failures and publication selects one of them](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L245).
 - [When]($text.attrs('when')) [The selected check finishes passing, then the agent requests publication, then the other check finishes passing](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -240,7 +249,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Corrections stop when no work occurs]($section.id('corrections-stop-when-no-work-occurs').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [retry-loop]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L118)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L123)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [Each correction turn ends without tool work](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -249,7 +258,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Inspecting in a correction turn does not repeat the correction]($section.id('inspecting-in-a-correction-turn-does-not-repeat-the-correction').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [retry-loop]($text.attrs('tag')) [inspection]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L123)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L128)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [Each correction turn inspects without changing the findings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -258,7 +267,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Another process's changes give at most one correction]($section.id('another-processs-changes-give-at-most-one-correction').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [retry-loop]($text.attrs('tag')) [outside-changes]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L128)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L133)
 
 - [Given]($text.attrs('given')) [The check passes](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L57).
 - [When]($text.attrs('when')) [Another process's changes finish checks with different findings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -269,7 +278,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A fresh correction follows when work resumes]($section.id('a-fresh-correction-follows-when-work-resumes').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [repair]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L133)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L138)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [Each correction turn ends without tool work, then the person's next turn completes tool work](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L106).
@@ -278,7 +287,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Changed findings give one fresh correction]($section.id('changed-findings-give-one-fresh-correction').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [new-findings]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L138)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L143)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [Each correction turn ends without tool work, then a check finishes with changed findings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L151).
@@ -287,7 +296,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A recovered failure can request correction again]($section.id('a-recovered-failure-can-request-correction-again').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [failure-cycle]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L143)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L148)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The correction turn starts, then a check finishes passing, then a check finishes with the same failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -300,7 +309,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [An interrupted turn settles without a correction]($section.id('an-interrupted-turn-settles-without-a-correction').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [interruption]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L148)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L153)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The turn is interrupted](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -309,7 +318,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [An interrupted correction stays stopped]($section.id('an-interrupted-correction-stays-stopped').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [interruption]($text.attrs('tag')) [retry-loop]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L153)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L158)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The correction turn is interrupted](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -318,7 +327,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [API-error completion does not queue a correction]($section.id('api-error-completion-does-not-queue-a-correction').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [api-error]($text.attrs('tag')) [rate-limit]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L158)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L163)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The turn ends with an API error](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -327,7 +336,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A user turn restores reporting after interruption]($section.id('a-user-turn-restores-reporting-after-interruption').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [completion]($text.attrs('tag')) [user-resume]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L163)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L168)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The turn is interrupted, then the person's next turn completes tool work](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -338,7 +347,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A restarted session resets correction suppression]($section.id('a-restarted-session-resets-correction-suppression').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [session]($text.attrs('tag')) [restart]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L168)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L173)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The correction turn is interrupted, then the session stops, then the session restarts](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -347,7 +356,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A resumed session resets correction suppression]($section.id('a-resumed-session-resets-correction-suppression').attrs('verified'))
 
 [Claude Code]($text.attrs('agent')) [session]($text.attrs('tag')) [resume]($text.attrs('tag'))
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L173)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L178)
 
 - [Given]($text.attrs('given')) [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - [When]($text.attrs('when')) [The correction turn is interrupted, then the session resumes](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -360,7 +369,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Advisory mode reports failures without guarding]($section.id('advisory-mode-reports-failures-without-guarding').attrs('proposed'))
 
 [modes]($text.attrs('tag')) [advisory]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L178)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L183)
 
 - [Given]($text.attrs('given')) The project runs overwatch in advisory mode.
 - [And]($text.attrs('given')) A change introduces a new failure.
@@ -371,7 +380,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Strict mode waits for a result of the latest edit]($section.id('strict-mode-waits-for-a-result-of-the-latest-edit').attrs('proposed'))
 
 [modes]($text.attrs('tag')) [strict]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L185)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L190)
 
 - [Given]($text.attrs('given')) The project runs overwatch in strict mode.
 - [When]($text.attrs('when')) The agent edits and tries to finish before the checks have run on that edit.
@@ -380,7 +389,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Edits wait while the agent is too far ahead of its checks]($section.id('edits-wait-while-the-agent-is-too-far-ahead-of-its-checks').attrs('proposed'))
 
 [limits]($text.attrs('tag')) [max-ahead]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L190)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L195)
 
 - [Given]($text.attrs('given')) The project allows the agent three edits ahead of its latest result.
 - [And]($text.attrs('given')) Checks are still running on an earlier edit.
@@ -391,7 +400,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [Strict mode hands a lingering failure to a person]($section.id('strict-mode-hands-a-lingering-failure-to-a-person').attrs('proposed'))
 
 [limits]($text.attrs('tag')) [red-budget]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L197)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L202)
 
 - [Given]($text.attrs('given')) The project runs overwatch in strict mode with a budget of edits while red.
 - [And]($text.attrs('given')) A new failure has been reported.
@@ -401,7 +410,7 @@ Each capability groups the features that deliver it, and each scenario is tagged
 ### [A check that exceeds its time limit fails]($section.id('a-check-that-exceeds-its-time-limit-fails').attrs('proposed'))
 
 [limits]($text.attrs('tag')) [timeout]($text.attrs('tag'))
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L203)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L208)
 
 - [Given]($text.attrs('given')) The project sets a time limit on checks.
 - [When]($text.attrs('when')) A run exceeds it.

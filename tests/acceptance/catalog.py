@@ -49,6 +49,11 @@ SCENARIOS = (
     .when("A check finishes with another new failure", codex=World.warnings_increase)
     .then("Completion is guarded", codex=World.new_findings_guarded),
 
+    Scenario("An inherited failure that was fixed and comes back is told once", "Only new failures count", "Legacy debt", ("baseline", "ratchet"))
+    .given("The check reports only inherited findings", codex=World.inherited_warnings)
+    .when("A check finishes passing, then the fix is reverted", codex=World.fix_then_revert)
+    .then("The agent is told once that the findings are back and completion is allowed", codex=World.return_told_once),
+
     Scenario("A commit made with a failing edit does not hide the failure", "Only new failures count", "Legacy debt", ("baseline", "regressions", "commits"))
     .given("The project is committed and the check passes", codex=World.committed_clean_session)
     .when("One tool call brings a new failure and commits it", codex=World.break_and_commit_in_one_step)

@@ -3,13 +3,14 @@
 The specification covers Claude Code, Codex, OpenCode 1, OpenCode 2, Pi, and Neovim.
 Their different host capabilities are explicit contracts, not exceptions in a shared test adapter.
 
-The package reading order is declared once in `modules.json`: shared failure policy, result state machine, follower, shared daemon, remote runs, host contract, then the lifecycle instance.
+The package reading order is declared once in `modules.json`: shared failure policy, result state machine, inherited failures that come back, follower, shared daemon, remote runs, host contract, then the lifecycle instance.
 Documentation and typesetting use that order.
 Section headings and explanations live in ordinary TLA+ comments in the modules; the typeset modules on the Spec page carry those comments with every definition, without a parallel guide.
 
-There are two layers, and two modules about what they take as given:
+There are two layers, and modules about what they take as given or leave out:
 
 - `Overwatch.tla` models workspace versions, inherited baselines, runs, buffered results, and notification ordering. A read consumes the newest completed result, preserves unfinished output, and never makes the agent's edits inherited debt. `Follower.tla` completes the result layer for the daemon's follower: checks the daemon runs and suites only hooks run share the one version a session saves as checked, and a follower's read carries a suite's report over without saving the workspace's version for it, so the next hook read still reruns the suite.
+- `Ratchet.tla` models inherited failures that were fixed and come back. The baseline in `Overwatch.tla` stays as it was, so such a failure is not new; what remains of it to fix only ever shrinks, and the agent is told once of each failure that crosses back. That never holds completion, so a fix can be reverted. `engine/ratchet.py` holds the same rules, with the model's `fixed` and `told`.
 - `IntegrationContract.tla` models requests and responses, check contention, selected checks, inherited-finding policy, report delivery, completion feedback, shutdown, and restart. `IntegrationLifecycle.cfg` checks another bounded instance of this same contract with a restart. Both layers use `FailurePolicy.tla`; they do not maintain independent definitions of a regression.
 - `Daemon.tla` models how every client in a worktree comes to share the one daemon the other modules assume: clients that ask at once, a daemon that stops or is killed as one asks, and clients of a newer release that replace an outdated one. It checks that a worktree's checks never run twice, that only an outdated daemon is replaced, and that every client that asks is answered.
 - `Remote.tla` models what a session makes of runs of commits already sent to a remote, which `ci` reports from GitHub Actions: which failures it is told of, and which hold its completion.
@@ -148,6 +149,7 @@ Run each configuration separately so that its state directory is isolated:
 
 ```sh
 java -cp /path/to/tla2tools.jar tlc2.TLC -metadir /tmp/overwatch-results -config spec/Overwatch.cfg spec/Overwatch.tla
+java -cp /path/to/tla2tools.jar tlc2.TLC -metadir /tmp/overwatch-ratchet -config spec/Ratchet.cfg spec/Ratchet.tla
 java -cp /path/to/tla2tools.jar tlc2.TLC -metadir /tmp/overwatch-follower -config spec/Follower.cfg spec/Follower.tla
 java -cp /path/to/tla2tools.jar tlc2.TLC -metadir /tmp/overwatch-daemon -config spec/Daemon.cfg spec/Daemon.tla
 java -cp /path/to/tla2tools.jar tlc2.TLC -metadir /tmp/overwatch-remote -config spec/Remote.cfg spec/Remote.tla

@@ -30,10 +30,11 @@ from typing import Any
 import client
 from inventory import baseline_inventory
 from gating import PolicyError, brings_in_files, protected_checks, read_gate, tool_command
-from records import TIMED_OUT, Checking, Event, Read, First, Report, Session, Settled, State, Step
+from records import TIMED_OUT, Checking, Event, Ratchet, Read, First, Report, Session, Settled, State, Step
 from sessions import in_data, load_state, locked, save_state, state_path, touched_path, write_log
 from running import merged_reports, superseded, verified_reports
 from messages import context_output, environment_message, failure_message, failure_status, gate_reason, is_regression, known_failures, new_environment, recovery_message, report_key, status_detail, status_part
+from ratchet import ratchet_after, returned_message
 from remote import News, is_remote, local_reports, remote_after, remote_news, untold
 from workspace import WorkspaceChanged, commit_of, fingerprint, is_committed, repository_of
 from discovery import ConfigurationError, find_watchers, key_of, read_override
@@ -211,7 +212,7 @@ def checked_state(session: Session, cwd: Path, checking: Checking = Checking()) 
     head = commit_of(cwd)
     moved = is_moved(cwd, old.head, head, step.command)
     if moved:
-        old = replace(old, baseline={}, fingerprint=None, told=None, failed=False, signatures=())
+        old = replace(old, baseline={}, fingerprint=None, told=None, failed=False, signatures=(), ratchet=Ratchet())
     gate = read_gate(read_override(cwd))
     if followed is None:
         before, reports = verified_reports(cwd, session.state.parent, settled, () if moved else old.reports)
@@ -237,7 +238,7 @@ def checked_state(session: Session, cwd: Path, checking: Checking = Checking()) 
         head=head,
         environment=(*told, *(report.environment for report in environment if report.environment)),
     )
-    current = replace(current, remote=remote_after(old, current, cwd, edited))
+    current = replace(current, remote=remote_after(old, current, cwd, edited), ratchet=ratchet_after(old, current))
     assert current.environment[:len(told)] == told, f"environment {current.environment} forgot what the agent was told; keep {told} first"
     assert carried or all(r.checked == before for r in reports), f"mixed workspace versions for {cwd}"
     assert not carried or current.fingerprint == old.fingerprint, f"a follower marked {cwd} checked for checks it carried over; keep their fingerprint"
@@ -267,24 +268,25 @@ def report_output(event: Event, read: Read, session: Session) -> dict[str, Any]:
     and a Stop refusal when guarded."""
     old, current = read.old, read.current
     environment = new_environment(current.reports, old.environment)
-    baseline_notice = baseline_inventory(old, current, session)
     told = (local_news(read, session), remote_news(old, current))
-    parts = [baseline_notice] if baseline_notice else []
-    parts.extend(part for news in told for part in news.parts)
+    # What stays true whatever the checks here report next, so a host that drops stale news still passes it on.
+    lasting = [part for part in (baseline_inventory(old, current, session), returned_message(old, current), *told[1].parts) if part]
     output: dict[str, Any] = {}
     blocking = block_stop(event, current)
     failing = [report for news in told for report in news.failing]
     if failing:
         output["systemMessage"] = failure_status(failing)
     if environment:
-        parts.append(environment_message(environment))
+        lasting.append(environment_message(environment))
         output.setdefault("systemMessage", "Overwatch: some checks cannot run in this environment")
     if blocking:
         output.update({"decision": "block", "reason": gate_reason(gate_reports(current))})
+    parts = [*told[0].parts, *lasting]
     if parts:
         output.update(context_output(event.hook_event_name, "\n\n".join(parts)))
     if event.integration:
-        output['overwatch'] = {**integration_report(current), 'waking': any(news.waking for news in told)}
+        output['overwatch'] = {**integration_report(current), 'waking': any(news.waking for news in told),
+                               **({'lasting': "\n\n".join(lasting)} if lasting else {})}
     assert blocking == (output.get("decision") == "block"), f"output {output} disagrees with blocking={blocking}; block only a guarded Stop"
     assert bool(parts) == ("hookSpecificOutput" in output), f"output {output} drops or invents context for {len(parts)} parts"
     return output

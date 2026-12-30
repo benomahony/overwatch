@@ -10,9 +10,10 @@ export type Link = { project: string; socket: string }
 
 /**
  * A message for the agent, waiting to go with the others that arrive with it; one that wakes may start a turn. Its
- * signature is the engine's for the failures it tells of, undefined for one that tells of none.
+ * signature is the engine's for the failures it tells of, undefined for one that tells of none. lasting is the part
+ * of text that stays true when those failures change.
  */
-export type Message = { text: string; isWaking: boolean; signature?: string | null }
+export type Message = { text: string; isWaking: boolean; signature?: string | null; lasting?: string }
 
 export type State = {
   /** The session's directory, once it starts; undefined before and after. */

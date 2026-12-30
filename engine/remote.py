@@ -81,7 +81,8 @@ def remote_after(old: State, current: State, cwd: Path, edited: bool) -> Remote:
 
 def untold(old: State, current: State) -> State:
     """current, remembering only what the agent had been told by old, for an event whose output tells it nothing."""
-    kept = replace(current, told=old.told, remote=replace(current.remote, told=old.remote.told))
+    kept = replace(current, told=old.told, remote=replace(current.remote, told=old.remote.told),
+                   ratchet=replace(current.ratchet, told=old.ratchet.told))
     assert kept.reports == current.reports, "forgetting what was told changed the reports; replace only told"
     assert kept.remote.guarding == current.remote.guarding, f"forgetting what was told released {current.remote.guarding}"
     return kept

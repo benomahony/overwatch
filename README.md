@@ -229,6 +229,7 @@ A legacy project can start with thousands of errors.
 Overwatch records the first result of each check as inherited backlog and sends one short notice with the inventory path.
 It saves all named issues and the full original output outside the conversation.
 An issue leaves the inventory once its check no longer reports it, and is listed again if it comes back.
+The agent is told once of each issue that was fixed and came back, in case it undid the fix by accident; that never holds completion by itself, so a fix that makes something else worse can be reverted.
 Fixing that backlog is deliberate work; by default, it does not prevent ordinary tools or Stop events.
 New failures keep completion guarded, even if other errors were already present.
 Updating results never replaces the initial baseline with new failures.

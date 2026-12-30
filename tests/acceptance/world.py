@@ -215,6 +215,21 @@ class AcceptanceWorld(ClaudeSteps, CiSteps, SharingSteps, unittest.TestCase):
         assert stopped.get("decision") == "block", f"Stop went through with new findings: {stopped}"
         assert "30 warnings" in stopped.get("reason", ""), f"the refusal does not name the 30 warnings: {stopped}"
 
+    def fix_then_revert(self) -> None:
+        """One edit clears the 29 warnings, the next brings them back, and the agent tries to finish twice."""
+        self.fixture_write(self.result, zanity_run(0))
+        self.responses = [self.hook("PostToolUse", tool_name="Edit")]
+        self.fixture_write(self.result, zanity_run(29))
+        self.responses += [self.hook("PostToolUse", tool_name="Edit"), self.hook("Stop"), self.hook("Stop")]
+        assert len(self.responses) == 4, f"{len(self.responses)} answers for the fix, the revert and two Stop attempts"
+        assert "decision" not in self.responses[0], f"the edit that fixed the warnings was refused: {self.responses[0]}"
+
+    def return_told_once(self) -> None:
+        """Only the revert is told of, and Stop goes through."""
+        back = ["were fixed and are back" in json.dumps(response) for response in self.responses]
+        assert back == [False, True, False, False], f"the return was told in the answers {back}, not in the revert's alone: {self.responses}"
+        assert all("decision" not in response for response in self.responses), f"a returned failure refused completion: {self.responses}"
+
     def commit_everything(self, message: str) -> None:
         """Commits the project's files as the agent's shell tool would, ignoring the machine's git configuration."""
         git = ["git", "-C", str(self.project), "-c", "user.name=test", "-c", "user.email=test@example.com",

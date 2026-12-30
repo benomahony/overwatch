@@ -23,9 +23,9 @@ Tags: codex, repair, check-execution.
 [View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L12)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L98).
-- **And** [The checker cannot start a new run](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L266).
-- **When** [The agent requests inspection](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L273).
-- **Then** [Inspection is allowed and no check starts](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L279).
+- **And** [The checker cannot start a new run](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L281).
+- **When** [The agent requests inspection](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L288).
+- **Then** [Inspection is allowed and no check starts](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L294).
 
 #### Strict inherited-finding policy still permits inspection
 
@@ -53,10 +53,10 @@ Tags: codex, protected-actions.
 Tags: codex, check-scope.
 [View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L29)
 
-- **Given** [Publication selects a passing check](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L251).
+- **Given** [Publication selects a passing check](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L266).
 - **And** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L98).
 - **When** [The agent requests completion, publication and inspection](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L192).
-- **Then** [Publication is allowed and completion is guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L261).
+- **Then** [Publication is allowed and completion is guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L276).
 
 #### Denied publication does not restart corrections
 
@@ -93,21 +93,30 @@ Tags: codex, baseline, regressions.
 - **When** [A check finishes with another new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L205).
 - **Then** [Completion is guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L212).
 
+#### An inherited failure that was fixed and comes back is told once
+
+Tags: codex, baseline, ratchet.
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L52)
+
+- **Given** [The check reports only inherited findings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L172).
+- **When** [A check finishes passing, then the fix is reverted](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L218).
+- **Then** [The agent is told once that the findings are back and completion is allowed](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L227).
+
 #### A commit made with a failing edit does not hide the failure
 
 Tags: codex, baseline, regressions, commits.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L52)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L57)
 
-- **Given** [The project is committed and the check passes](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L229).
-- **When** [One tool call brings a new failure and commits it](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L236).
-- **Then** [The failure is reported as new and completion is guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L244).
+- **Given** [The project is committed and the check passes](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L244).
+- **When** [One tool call brings a new failure and commits it](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L251).
+- **Then** [The failure is reported as new and completion is guarded](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L259).
 
 ### Changed-code cleanup
 
 #### Editing a function activates its inherited findings
 
 Tags: changed-code.
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L57)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L62)
 
 - **Given** A function has three inherited warnings and another function has twelve.
 - **When** The agent changes the first function.
@@ -117,7 +126,7 @@ Tags: changed-code.
 #### Changed code activates the cross-file findings it participates in
 
 Tags: changed-code, cross-file.
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L63)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L68)
 
 - **Given** An inherited finding involves functions in two files.
 - **When** The agent changes one of those participating functions.
@@ -126,7 +135,7 @@ Tags: changed-code, cross-file.
 #### Disabling a rule is not a resolution
 
 Tags: rules, resolution.
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L68)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L73)
 
 - **Given** A finding requires cleanup in changed code.
 - **When** Its rule is disabled or its source path is excluded.
@@ -137,7 +146,7 @@ Tags: rules, resolution.
 #### Moving a finding preserves its identity and age
 
 Tags: identity, age.
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L73)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L78)
 
 - **Given** An inherited finding has a recorded identity and first-seen date.
 - **When** Unrelated lines are inserted above it or the agent session restarts.
@@ -146,7 +155,7 @@ Tags: identity, age.
 #### Untouched debt escalates at its configured deadline
 
 Tags: age, deadlines.
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L78)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L83)
 
 - **Given** An inherited finding has a project-configured deadline.
 - **When** A check runs after that deadline.
@@ -157,7 +166,7 @@ Tags: age, deadlines.
 #### A workflow already red on GitHub is reported once
 
 Tags: codex, ci, baseline.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L83)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L88)
 
 - **Given** [A workflow failed on the upstream branch and another passed on the same commit](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L25).
 - **When** [A session starts, then the agent requests completion](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L50).
@@ -166,7 +175,7 @@ Tags: codex, ci, baseline.
 #### A run that fails on the session's own commit guards completion
 
 Tags: codex, ci, completion.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L88)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L93)
 
 - **Given** [The session has made a commit](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L39).
 - **When** [A workflow fails on that commit, then the agent requests completion](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/ci_steps.py#L69).
@@ -179,7 +188,7 @@ Tags: codex, ci, completion.
 #### Every client in a codebase shares one daemon
 
 Tags: codex, daemon, clients.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L93)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L98)
 
 - **Given** [An editor is connected to the project's daemon](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/sharing_steps.py#L54).
 - **When** [A session starts in a directory inside the project](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/sharing_steps.py#L69).
@@ -188,7 +197,7 @@ Tags: codex, daemon, clients.
 #### Another worktree has a daemon of its own
 
 Tags: codex, daemon, worktrees.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L98)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L103)
 
 - **Given** [An editor is connected to the project's daemon](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/sharing_steps.py#L54).
 - **When** [A session starts in another worktree of the repository](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/sharing_steps.py#L84).
@@ -201,7 +210,7 @@ Tags: codex, daemon, worktrees.
 #### Successful checks release the failure gate
 
 Tags: codex, recovery.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L103)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L108)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L98).
 - **When** [A check finishes passing](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/world.py#L159).
@@ -210,7 +219,7 @@ Tags: codex, recovery.
 #### Passing checks release a queued correction
 
 Tags: claude, completion, recovery.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L108)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L113)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - **When** [The correction turn starts, then a check finishes passing, then the agent requests publication](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -221,7 +230,7 @@ Tags: claude, completion, recovery.
 #### Gates follow each watcher's recovery
 
 Tags: claude, completion, check-scope, recovery.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L113)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L118)
 
 - **Given** [Two checks report new failures and publication selects one of them](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L245).
 - **When** [The selected check finishes passing, then the agent requests publication, then the other check finishes passing](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -234,7 +243,7 @@ Tags: claude, completion, check-scope, recovery.
 #### Corrections stop when no work occurs
 
 Tags: claude, completion, retry-loop.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L118)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L123)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - **When** [Each correction turn ends without tool work](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -243,7 +252,7 @@ Tags: claude, completion, retry-loop.
 #### Inspecting in a correction turn does not repeat the correction
 
 Tags: claude, completion, retry-loop, inspection.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L123)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L128)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - **When** [Each correction turn inspects without changing the findings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -252,7 +261,7 @@ Tags: claude, completion, retry-loop, inspection.
 #### Another process's changes give at most one correction
 
 Tags: claude, completion, retry-loop, outside-changes.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L128)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L133)
 
 - **Given** [The check passes](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L57).
 - **When** [Another process's changes finish checks with different findings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -263,7 +272,7 @@ Tags: claude, completion, retry-loop, outside-changes.
 #### A fresh correction follows when work resumes
 
 Tags: claude, completion, repair.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L133)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L138)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - **When** [Each correction turn ends without tool work, then the person's next turn completes tool work](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L106).
@@ -272,7 +281,7 @@ Tags: claude, completion, repair.
 #### Changed findings give one fresh correction
 
 Tags: claude, completion, new-findings.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L138)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L143)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - **When** [Each correction turn ends without tool work, then a check finishes with changed findings](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L151).
@@ -281,7 +290,7 @@ Tags: claude, completion, new-findings.
 #### A recovered failure can request correction again
 
 Tags: claude, completion, failure-cycle.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L143)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L148)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - **When** [The correction turn starts, then a check finishes passing, then a check finishes with the same failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -294,7 +303,7 @@ Tags: claude, completion, failure-cycle.
 #### An interrupted turn settles without a correction
 
 Tags: claude, completion, interruption.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L148)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L153)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - **When** [The turn is interrupted](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -303,7 +312,7 @@ Tags: claude, completion, interruption.
 #### An interrupted correction stays stopped
 
 Tags: claude, completion, interruption, retry-loop.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L153)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L158)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - **When** [The correction turn is interrupted](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -312,7 +321,7 @@ Tags: claude, completion, interruption, retry-loop.
 #### API-error completion does not queue a correction
 
 Tags: claude, completion, api-error, rate-limit.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L158)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L163)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - **When** [The turn ends with an API error](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -321,7 +330,7 @@ Tags: claude, completion, api-error, rate-limit.
 #### A user turn restores reporting after interruption
 
 Tags: claude, completion, user-resume.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L163)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L168)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - **When** [The turn is interrupted, then the person's next turn completes tool work](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -332,7 +341,7 @@ Tags: claude, completion, user-resume.
 #### A restarted session resets correction suppression
 
 Tags: claude, session, restart.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L168)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L173)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - **When** [The correction turn is interrupted, then the session stops, then the session restarts](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -341,7 +350,7 @@ Tags: claude, session, restart.
 #### A resumed session resets correction suppression
 
 Tags: claude, session, resume.
-[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L173)
+[View test](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L178)
 
 - **Given** [A check reports a new failure](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L19).
 - **When** [The correction turn is interrupted, then the session resumes](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/claude_steps.py#L34).
@@ -354,7 +363,7 @@ Tags: claude, session, resume.
 #### Advisory mode reports failures without guarding
 
 Tags: modes, advisory.
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L178)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L183)
 
 - **Given** The project runs overwatch in advisory mode.
 - **And** A change introduces a new failure.
@@ -365,7 +374,7 @@ Tags: modes, advisory.
 #### Strict mode waits for a result of the latest edit
 
 Tags: modes, strict.
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L185)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L190)
 
 - **Given** The project runs overwatch in strict mode.
 - **When** The agent edits and tries to finish before the checks have run on that edit.
@@ -374,7 +383,7 @@ Tags: modes, strict.
 #### Edits wait while the agent is too far ahead of its checks
 
 Tags: limits, max-ahead.
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L190)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L195)
 
 - **Given** The project allows the agent three edits ahead of its latest result.
 - **And** Checks are still running on an earlier edit.
@@ -385,7 +394,7 @@ Tags: limits, max-ahead.
 #### Strict mode hands a lingering failure to a person
 
 Tags: limits, red-budget.
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L197)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L202)
 
 - **Given** The project runs overwatch in strict mode with a budget of edits while red.
 - **And** A new failure has been reported.
@@ -395,7 +404,7 @@ Tags: limits, red-budget.
 #### A check that exceeds its time limit fails
 
 Tags: limits, timeout.
-[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L203)
+[View proposal](https://github.com/benomahony/overwatch/blob/main/tests/acceptance/catalog.py#L208)
 
 - **Given** The project sets a time limit on checks.
 - **When** A run exceeds it.

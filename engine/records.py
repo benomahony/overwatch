@@ -111,6 +111,14 @@ class Remote:
 
 
 @dataclass(frozen=True)
+class Ratchet:
+    """What a session has seen of its inherited failures: those some result showed fixed, and those of them its agent
+    was told came back. Each is saved as its check's key and its name."""
+    fixed: tuple[str, ...] = ()
+    told: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class State:
     """What one session in one repository knows between hook events. Saved by save_state, read back by state_from."""
     reports: tuple[Report, ...] = ()
@@ -126,6 +134,7 @@ class State:
     # Whether the session has edited since the commit its baselines belong to, so a first result now is no baseline.
     touched: bool = False
     remote: Remote = Remote()
+    ratchet: Ratchet = Ratchet()
 
 
 def string_tuple(value: object, where: str) -> tuple[str, ...]:
@@ -194,6 +203,17 @@ def remote_from(value: object) -> Remote:
     return remote
 
 
+def ratchet_from(value: object) -> Ratchet:
+    """A session's ratchet as save_state wrote it, or StateError naming what does not match."""
+    if not isinstance(value, dict) or not set(value) <= {"fixed", "told"}:
+        raise StateError(f"the saved state's ratchet is {value!r}, not an object of fixed and told{REBUILT}")
+    ratchet = Ratchet(string_tuple(value.get("fixed", []), "the saved state's ratchet fixed"),
+                      string_tuple(value.get("told", []), "the saved state's ratchet told"))
+    assert set(ratchet.told) <= set(ratchet.fixed), f"{ratchet.told} came back without having been fixed"
+    assert len(ratchet.fixed) == len(value.get("fixed", [])), f"the ratchet kept {len(ratchet.fixed)} of the failures {value} holds fixed"
+    return ratchet
+
+
 def state_from(value: object) -> State:
     """A state as save_state wrote it, or StateError naming the part that does not match."""
     if not isinstance(value, dict):
@@ -220,6 +240,7 @@ def state_from(value: object) -> State:
         environment=string_tuple(value.get("environment", []), "the saved state's environment"),
         touched=value.get("touched", False),
         remote=remote_from(value.get("remote", {})),
+        ratchet=ratchet_from(value.get("ratchet", {})),
     )
     assert len(state.reports) == len(reports) and set(state.baseline) == set(baseline), f"state kept {len(state.reports)} of {len(reports)} reports or lost baseline entries; read every saved entry"
     assert state.fingerprint == fingerprint, f"state changed its fingerprint {fingerprint} while read; copy it as saved"
@@ -249,6 +270,7 @@ def state_json(state: State) -> dict[str, object]:
         "environment": list(state.environment),
         "touched": state.touched,
         "remote": {name: list(given) for name, given in asdict(state.remote).items()},
+        "ratchet": {name: list(given) for name, given in asdict(state.ratchet).items()},
     }
     assert len(value["reports"]) == len(state.reports), f"state JSON holds {len(value['reports'])} of {len(state.reports)} reports; write every report"
     assert value["gate"] == {"inherited": state.inherited}, f"state JSON gate {value['gate']} does not hold {state.inherited}; write the gate as state_from reads it"

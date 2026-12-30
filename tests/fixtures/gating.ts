@@ -90,6 +90,14 @@ class ScriptedDaemon {
     this.generation += 1
   }
 
+  /** Hands output, the engine's answer as the test words it, to the follower. */
+  tell(output: Record<string, unknown>) {
+    assert(output.overwatch !== undefined, `the answer ${JSON.stringify(output)} has no overwatch part; a follower's always has`)
+    this.output = output
+    this.generation += 1
+    assert(this.generation > 0, `generation ${this.generation} is not after the first`)
+  }
+
   /** Has check's watcher report its current output a second from now. */
   reportLater(check: Check) {
     assert(this.checks.includes(check), `${check.name} is no check of this daemon's`)
@@ -152,7 +160,7 @@ class ScriptedDaemon {
 export function gatingProject(on: On, options: ProjectOptions = {}) {
   const { withZig = false, stopMs = 0 } = options
   assert(typeof withZig === 'boolean', `withZig ${String(withZig)} must be true or false`)
-  mock.session(on)
+  const session = mock.session(on)
   const clock = mock.clock(on)
   const calls: string[] = []
   const prompts: string[] = []
@@ -188,5 +196,5 @@ export function gatingProject(on: On, options: ProjectOptions = {}) {
   const setReport = (report: string) => { zanity.output = report; daemon.reportLater(zanity) }
   const setZigReport = (report: string) => { zig.output = report; daemon.reportLater(zig) }
   const repair = () => setReport(ZANITY_CLEAN)
-  return { clock, calls, prompts, statuses, toasts, events: daemon.events, setReport, setZigReport, repair }
+  return { clock, session, calls, prompts, statuses, toasts, daemon, events: daemon.events, setReport, setZigReport, repair }
 }
