@@ -94,6 +94,7 @@ A name that is neither one of overwatch's own nor given a command is refused, so
 A legacy project can start with thousands of errors.
 Overwatch records the first result of each check as inherited backlog and sends one short notice with the inventory path.
 It saves all named issues and the full original output outside the conversation.
+An issue leaves the inventory once its check no longer reports it, and is listed again if it comes back.
 Fixing that backlog is deliberate work; by default, it does not prevent ordinary tools or Stop events.
 New failures keep completion guarded, even if other errors were already present.
 Updating results never replaces the initial baseline with new failures.
@@ -115,7 +116,7 @@ python3 engine/triage.py /path/from/notice.baseline.json --offset 20 --limit 20 
 
 Run the script from your Overwatch checkout or use its installed absolute path.
 `--check` matches the check, command, or subproject; `--match` searches issue names, both without case sensitivity.
-The view groups by check and pages the initial snapshot, with links to full logs.
+The view groups by check and pages the inherited issues that remain, with links to the full original logs.
 It does not rerun checks or silently accept new regressions.
 When a runner does not name individual issues, the inventory contains its summary and full log instead.
 An increase in its reported error, warning, or failure counts is treated as a regression; a replacement issue with the same count cannot be distinguished without issue names.

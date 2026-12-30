@@ -28,9 +28,9 @@ from dataclasses import asdict, replace
 from typing import Any
 
 import client
+from inventory import baseline_inventory
 from gating import PolicyError, brings_in_files, protected_checks, read_gate, tool_command
-from triage import InventoryError, parse_check, parse_inventory
-from records import TIMED_OUT, Checking, Event, Read, First, Report, Session, Settled, State, Step, digest_of
+from records import TIMED_OUT, Checking, Event, Read, First, Report, Session, Settled, State, Step
 from sessions import in_data, load_state, locked, save_state, state_path, touched_path, write_log
 from running import merged_reports, superseded, verified_reports
 from messages import context_output, environment_message, failure_message, failure_status, gate_reason, is_regression, known_failures, new_environment, recovery_message, report_key, status_detail, status_part
@@ -146,75 +146,6 @@ def protected_output(event: Event, cwd: Path, session: Session, settled: Settled
     assert all(not checks or report.name in checks or report.language in checks for report in reports), f"{[report.name for report in reports]} guard a call protected only by {checks}"
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                    "permissionDecisionReason": reason}}
-
-
-def inventory_checks(session: Session) -> dict[str, dict[str, object]] | None:
-    """The entries the session's triage inventory already lists, by their check's key, as triage.py parses them:
-    none when there is no inventory yet, and None when its digest does not match or triage.py cannot read it, so the
-    caller can say it was replaced. Any other failure to read it is raised to the caller, which reports it."""
-    try:
-        value = json.loads(session.inventory.read_text())
-    except FileNotFoundError:
-        return {}
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(value, dict) or value.get("digest") != digest_of(value.get("checks")):
-        return None
-    try:
-        parse_inventory(value)
-    except InventoryError:
-        return None
-    entries = {key_of(check.name, check.dir): entry for entry in value["checks"] for check in [parse_check(entry)]}
-    assert len(entries) <= len(value["checks"]), f"inventory {session.inventory} gave {len(entries)} keys for {len(value['checks'])} entries"
-    assert all("\0" in key for key in entries), f"inventory {session.inventory} keys {list(entries)} were not built with key_of"
-    return entries
-
-
-def inherited_failures(old: State, current: State) -> list[Report]:
-    """The reports of checks that failed on their first run in this session, for reasons in the code."""
-    added = [report for report in current.reports if report_key(report) not in old.baseline]
-    failing = [report for report in added if report.failed and not report.environment
-               and (first := current.baseline.get(report_key(report))) is not None and first.failed]
-    assert all(report in current.reports for report in failing), f"inherited failures {[report.name for report in failing]} are not this run's; select them from current.reports"
-    assert not any(report_key(report) in old.baseline for report in failing), f"{[report.name for report in failing]} already had a baseline; leave out checks old.baseline holds"
-    return failing
-
-
-def inventory_entry(report: Report, log: Path) -> dict[str, object]:
-    """A report as the triage inventory lists it: every field but its output, which log holds instead."""
-    entry: dict[str, object] = {name: value for name, value in asdict(report).items() if name != "text"}
-    entry["log"] = str(log)
-    assert entry["name"] == report.name and "text" not in entry, f"inventory entry {entry} does not list {report.name} without its output; drop only the text field"
-    assert entry["log"] == str(log), f"inventory entry for {report.name} links {entry['log']}, not {log}; set log last"
-    return entry
-
-
-def baseline_inventory(old: State, current: State, session: Session) -> str:
-    """Keeps the inherited backlog inspectable without putting it in model context: writes session.inventory, the
-    entries it already lists for other checks followed by one for each check that first failed in this run, each
-    linking its full log. Each check is added once: added holds only checks old.baseline lacks, and the state saved
-    after this event holds them all, so the same event delivered again adds nothing, and an entry for the same
-    check is replaced, not repeated."""
-    added = inherited_failures(old, current)
-    if not added:
-        return ""
-    inventory = session.inventory
-    keys = {report_key(report): report for report in added}
-    listed = inventory_checks(session)
-    checks = [entry for key, entry in (listed or {}).items() if key not in keys]
-    checks.extend(inventory_entry(report, write_log(session, report, "baseline-")) for report in keys.values())
-    inventory.write_text(json.dumps({"digest": digest_of(checks), "checks": checks}, indent=2))
-    assert len(checks) >= len(added), f"inventory {inventory} holds {len(checks)} checks after adding {len(added)}; append every one"
-    assert all("text" not in check for check in checks[-len(added):]), f"inventory {inventory} kept a report's output; link its log instead"
-    count = sum(len(report.failures) for report in added)
-    detail = f"{count} named issues" if count else "individual issue names unavailable; see full logs"
-    policy = ("Inherited findings guard completion and protected actions. "
-              if current.inherited == "block"
-              else "It is not a Stop blocker; only new failures are guarded. ")
-    return (f"overwatch: inherited backlog in {len(added)} checks ({detail}). "
-            f"{policy}"
-            f"Triage inventory: `{inventory}`. Filter or page it with engine/triage.py; full logs are linked there."
-            f"{' The earlier inventory could not be read, so it now lists only these checks.' if listed is None else ''}")
 
 
 def process_event(event: Event, root: Path, settled: Settled | None = None, repository: Path | None = None) -> dict[str, Any]:

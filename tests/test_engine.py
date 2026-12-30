@@ -17,6 +17,7 @@ from paths import ROOT
 import discovery
 import client
 import engine
+import inventory
 import reading
 import records
 import running
@@ -147,9 +148,8 @@ class CodexHookTests(CodexHook):
         self.assertEqual(len(triage.triage(checks, "missing").issues), 0)
 
     def test_legacy_cleanup_preserves_the_new_failure_gate(self) -> None:
-        """A new issue keeps completion guarded while cleanup preserves the inherited snapshot."""
+        """A new issue keeps completion guarded while cleanup takes what it fixes, and only that, off the inventory."""
         failures, _, inventory = self.start_legacy_session()
-        snapshot = read(inventory)
         self.tool("go", "\n".join([*failures, "--- FAIL: TestNew (0.00s)", "FAIL"]), 1, ("\n".join([*failures, "FAIL"]), 1))
         write(self.cwd / "edit.txt", "new change")
         changed = self.send_hook("PostToolUse")[0]
@@ -162,7 +162,33 @@ class CodexHookTests(CodexHook):
         write(self.cwd / "edit.txt", "legacy cleanup", "new change")
         self.assertEqual(self.send_hook("PostToolUse")[0], {})
         self.assertEqual(self.send_hook("Stop")[0]["decision"], "block")
-        self.assertEqual(read(inventory), snapshot)
+        [listed] = triage.parse_inventory(json.loads(read(inventory)))
+        self.assertEqual(len(listed.issues), len(failures) - 100)
+        self.assertNotIn("TestNew", " ".join(listed.issues))
+        self.assertNotIn("TestCase99 ", " ".join(listed.issues))
+
+    def test_the_inventory_lists_an_inherited_failure_only_while_its_check_reports_it(self) -> None:
+        failures, _, inventory = self.start_legacy_session()
+        failing, passing = "\n".join([*failures, "FAIL"]), "ok legacy"
+        self.tool("go", passing, 0, (failing, 1))
+        write(self.cwd / "edit.txt", "fixed")
+        self.assertEqual(self.send_hook("PostToolUse")[0], {})
+        self.assertEqual(triage.parse_inventory(json.loads(read(inventory))), ())
+        self.tool("go", "\n".join([failures[0], "FAIL"]), 1, (passing, 0))
+        write(self.cwd / "edit.txt", "broken again", "fixed")
+        self.assertEqual(self.send_hook("PostToolUse")[0], {})
+        [listed] = triage.parse_inventory(json.loads(read(inventory)))
+        self.assertEqual(len(listed.issues), 1)
+        self.assertIn("TestCase9999", read(Path(listed.log)))
+
+    def test_a_check_that_could_not_finish_leaves_its_inherited_failures_listed(self) -> None:
+        first = records.First(True, ("legacy", "older"), "2 failed")
+        stopped = fixture_report(failed=True, failures=(records.TIMED_OUT,), summary="timed out")
+        self.assertEqual(inventory.still_inherited(stopped, first), first.failures)
+        unable = replace(fixture_report(failed=True, summary="no such tool"), environment="no such tool")
+        self.assertEqual(inventory.still_inherited(unable, first), first.failures)
+        fixed = fixture_report(failed=True, failures=("older", "new"), summary="2 failed")
+        self.assertEqual(inventory.still_inherited(fixed, first), ("older",))
 
     def test_changed_workspace_reruns_and_reports_recovery(self) -> None:
         result, count = self.configure()
