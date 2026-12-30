@@ -28,6 +28,7 @@ from pathlib import Path
 from discovery import ConfigurationError, Watcher, find_watchers, key_of, seconds_of
 from asking import latest
 from client import ask, data_root, engine_version, is_outdated, socket_path, try_exclusive
+from lookout import LOOK_SECONDS, Lookout
 from protocol import FOLLOW_SECONDS, Server, reports_reply, waiting_problem
 from engine import Event, answer_event, event_from, followed_output, guarded
 from records import Report
@@ -37,7 +38,7 @@ from workspace import WorkspaceChanged, file_versions, overtaken, repository_of
 
 # How long a daemon waits for its next client before it stops.
 IDLE_SECONDS = 300.0
-# How often the daemon looks at how long it has been idle, and how often a changed request looks for a new report.
+# How often the daemon looks at how long it has been idle, and at most how often at whether its watchers have settled.
 TICK_SECONDS = 0.2
 # How long a watcher must stay inactive before its latest report is taken as covering the files a client asked about,
 # unless its settle setting says otherwise: longer than a watch command's own wait between a change and its rebuild,
@@ -49,9 +50,10 @@ SETTLE_SECONDS = 1.0
 
 class Daemon:
     """The watchers of one project, the data directory its sessions' state is kept in, when a client last asked
-    about them, and how many requests it is answering now."""
+    about them, and how many requests it is answering now. look is how many seconds apart it searches for changed files
+    and settings while clients wait, LOOK_SECONDS unless given."""
 
-    def __init__(self, project: Path, root: Path) -> None:
+    def __init__(self, project: Path, root: Path, look: float | None = None) -> None:
         assert project.is_dir(), f"the daemon was given {project}, which is not a project directory"
         assert root.is_absolute() and root.is_dir(), f"the daemon was given data directory {root}; pass what data_root returned"
         self.project = project
@@ -62,6 +64,7 @@ class Daemon:
         self.watchings: list[Watching] = []
         # How many reports the watchers since stopped and replaced had published, so the generation never goes back.
         self.retired = 0
+        self.lookout = Lookout(self.discover, look or LOOK_SECONDS, time.monotonic)
         self.publisher = secrets.token_hex(16)
         self.asked = time.monotonic()
         self.open = 0
@@ -167,15 +170,7 @@ class Daemon:
         """How many reports the watchers have published, once that is more than since or wait seconds have passed,
         and why the project's watchers can no longer be read, which ends the wait at once; None while they can."""
         assert since >= 0 and 0 < wait <= FOLLOW_SECONDS, f"published_after was asked since {since} for {wait}s"
-        unreadable = None
-        for _ in range(int(wait / TICK_SECONDS) + 1):
-            unreadable = self.discover_quietly()
-            if unreadable is not None or self.generation() > since:
-                break
-            time.sleep(TICK_SECONDS)
-            # A client waiting here is still following, so the daemon does not stop for want of one.
-            with self.counting:
-                self.asked = time.monotonic()
+        unreadable = self.lookout.wait_until(lambda: self.generation() > since, wait, self.note_client)
         generation = self.generation()
         assert generation >= 0, f"the watchers have published {generation} reports"
         return generation, unreadable
@@ -212,7 +207,7 @@ class Daemon:
                 self.retired += each.published()
             kept = [each for each in self.watchings if each not in changed]
             known = {each.key for each in kept}
-            found = [Watching(watcher, self.project) for key, watcher in configured.items() if watcher.get("argv") and key not in known]
+            found = [Watching(watcher, self.project, self.lookout.news) for key, watcher in configured.items() if watcher.get("argv") and key not in known]
             for each in found:
                 each.checked = version
                 each.start()
@@ -253,15 +248,13 @@ class Daemon:
         assert total >= self.retired, f"the watchers have published {total} reports, fewer than the {self.retired} of those stopped"
         return total
 
-    def discover_quietly(self) -> str | None:
-        """Searches for watchers as discover does; why it could not, instead of raising."""
-        assert self.project is not None, "the daemon has no project; build it with Daemon(project, root)"
-        try:
-            self.discover()
-        except ConfigurationError as error:
-            assert str(error), f"reading {self.project}'s watchers raised {type(error).__name__} with no reason; give it one"
-            return str(error)
-        return None
+    def note_client(self) -> None:
+        """Counts a client waiting for a result as still asking, so the daemon does not stop for want of one."""
+        with self.counting:
+            now = time.monotonic()
+            assert self.asked <= now, f"the daemon was last asked at {self.asked}, after {now}; write asked under this lock"
+            assert self.open >= 0, f"the daemon counts {self.open} open requests; count each out once"
+            self.asked = now
 
     def settled(self, restart: bool = True) -> dict[str, object]:
         """The reply settle gives, as latest answers a client, or an error saying why the watchers gave none. restart
@@ -313,7 +306,7 @@ class Daemon:
     def settle_once(self, restart: bool, asked: float) -> tuple[list[Watching], set[int]]:
         """Wait for one workspace version, preserving the request deadline across retries."""
         assert asked <= time.monotonic(), f"future check request at {asked}"
-        failure = self.discover_quietly()
+        failure = self.lookout.look()
         if failure is not None:
             raise ConfigurationError(failure)
         watchings = self.watchings
@@ -380,7 +373,7 @@ def serve(project: Path, root: Path, idle: float, stopping: threading.Event | No
     daemon = Daemon(project, root)
     # A project whose watchers cannot be read is served all the same: each request reads them afresh, and says why
     # they cannot be read when they still cannot.
-    unreadable = daemon.discover_quietly()
+    unreadable = daemon.lookout.look()
     assert unreadable is not None or all(each.thread is not None for each in daemon.watchings), f"{project}'s watchers were found but not started"
     server = Server(path, daemon.answer)
     threading.Thread(target=server.serve_forever, daemon=True).start()

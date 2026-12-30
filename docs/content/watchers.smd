@@ -40,6 +40,7 @@ It reuses standalone suite results for unchanged files and reads the latest watc
 A follower cannot replace a newer result from the same daemon or mark an edit as checked.
 
 If the workspace changes, the daemon restarts watch commands, including those without a baseline, and runs any configured full suite first.
+While clients wait for a result, the daemon looks for such a change every two seconds, once for all of them, and tells them of a new result as soon as it has one.
 A watch-only command must produce a result on startup or it will time out.
 The fingerprint covers tracked and non-ignored untracked files, except untracked testmon databases and Python bytecode caches.
 It uses paths, sizes and modification times, with file contents for `.overwatch.json` so an unchanged save leaves watchers running.

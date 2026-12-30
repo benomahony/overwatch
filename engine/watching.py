@@ -13,6 +13,7 @@ import threading
 
 from workspace import fingerprint
 from discovery import OVERRIDE_PATH, ConfigurationError, Watcher, key_of, seconds_of, subproject
+from lookout import News
 from reading import command_line, last_build, read_report
 from records import Report
 from running import COMMAND_TIMEOUT, TimedOut, timed_out_report, TERMINATE_GRACE, signal_session, unmatched
@@ -23,8 +24,10 @@ READ_CHUNK = 65_536
 class Watching:
     """One watcher's commands in the project and the latest report they gave, read on a thread of its own."""
 
-    def __init__(self, watcher: Watcher, project: Path) -> None:
+    def __init__(self, watcher: Watcher, project: Path, news: News | None = None) -> None:
         self.watcher = watcher
+        # Told once each report can be read: the daemon's, which its clients wait on, or its own when no one else listens.
+        self.news = news or News()
         # What the daemon knows this watcher by, among the project's: its name and the directory it runs in.
         self.key = key_of(watcher["name"], watcher.get("dir"))
         self.cwd = subproject(project, watcher.get("dir", ""))
@@ -148,12 +151,14 @@ class Watching:
         return False
 
     def publish(self, report: Report) -> None:
-        """Makes report this watcher's latest."""
+        """Makes report this watcher's latest, and tells whoever waits for one."""
         assert report.name == self.watcher["name"], f"{report.name} was published as {self.watcher['name']}'s report"
         with self.lock:
             self.report = report
             self.generation += 1
             self.unreported = None
+        # Told with the lock let go, as whoever hears takes it to read the report.
+        self.news.announce()
         assert self.report is report, f"{self.watcher['name']} did not keep the report just published"
 
     def published(self) -> int:
