@@ -8,6 +8,7 @@ With Claude Code:
 
 - **Idle session:** a failing build starts a turn with the failure.
 - **Running turn:** the failure joins that turn, read at the agent's next step.
+- **End of a turn:** the turn waits up to ten seconds for the checks. When they take longer it ends, and a failure of the agent's then starts a turn.
 - **Back to green:** the agent is told during a turn; otherwise the status line shows it.
 - The status line always shows the latest result, for example `overwatch zig ✓ 4/4 steps succeeded; 48/48 tests passed`.
   In a Claude Code terminal a passing check has a green tick, a failing one is red and comes first, and long results wrap.
@@ -294,6 +295,7 @@ Environment errors retain their existing reporting behavior.
 Command hooks use `PreToolUse` only for protected-action permission decisions and `Stop` for completion.
 Ordinary pre-tool hooks return an empty response without rerunning checks.
 Claude Code's in-process plugin denies protected tools before execution and replaces guarded completion with a correction request.
+When the checks take longer than ten seconds, the turn ends without waiting and the correction request follows once they fail.
 It requests another correction for the same findings only after a tool call completes.
 Repeated completion attempts remain guarded without queuing duplicate corrections.
 Aborted or unsuccessful turns may settle.

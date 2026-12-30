@@ -14,6 +14,7 @@ With Claude Code:
 
 - **Idle session:** a failing build starts a turn with the failure.
 - **Running turn:** the failure joins that turn, read at the agent's next step.
+- **End of a turn:** the turn waits up to ten seconds for the checks. When they take longer it ends, and a failure of the agent's then starts a turn.
 - **Back to green:** the agent is told during a turn; otherwise the status line shows it.
 - The status line always shows the latest result, for example `overwatch zig ✓ 4/4 steps succeeded; 48/48 tests passed`.
   In a Claude Code terminal a passing check has a green tick, a failing one is red and comes first, and long results wrap.

@@ -20,7 +20,8 @@ const ZIG_PASSING = 'Build Summary: 3/3 steps succeeded; 1/1 tests passed\n'
 const REPORT_MS = 1000
 const TICK_MS = 100
 
-type ProjectOptions = { withZig?: boolean }
+/** stopMs is how long the daemon takes to answer a Stop, as while a suite runs; it answers at once unless given. */
+type ProjectOptions = { withZig?: boolean; stopMs?: number }
 type Check = { name: string; passing: string; output: string; report: string | undefined }
 type Event = { hook_event_name: string; tool_name?: string; session_id: string; integration: string }
 type Body = { op: string; since?: number; wait?: number; event?: Event }
@@ -149,13 +150,14 @@ class ScriptedDaemon {
 
 /** A session in /repo whose daemon's checks are set by the test, with the prompts and tool calls it records. */
 export function gatingProject(on: On, options: ProjectOptions = {}) {
-  const { withZig = false } = options
+  const { withZig = false, stopMs = 0 } = options
   assert(typeof withZig === 'boolean', `withZig ${String(withZig)} must be true or false`)
   mock.session(on)
   const clock = mock.clock(on)
   const calls: string[] = []
   const prompts: string[] = []
   const statuses: (string | undefined)[] = []
+  const toasts: string[] = []
   const zanity: Check = { name: 'zanity', passing: ZANITY_CLEAN, output: 'zanity: 0 errors and 29 warnings in 1 of 1 files\n', report: undefined }
   const zig: Check = { name: 'zig', passing: ZIG_PASSING, output: 'Build Summary: 2/3 steps succeeded (1 failed); 0/1 tests passed (1 failed)\n', report: undefined }
   const daemon = new ScriptedDaemon(withZig ? [zig, zanity] : [zanity], clock)
@@ -167,12 +169,14 @@ export function gatingProject(on: On, options: ProjectOptions = {}) {
   on('http.fetch', async ($, e) => {
     assert(e.init?.socketPath === SOCKET && e.init.method === 'POST', `the session fetched ${e.url} over ${e.init?.socketPath}; it posts to its daemon's socket`)
     const body = JSON.parse(String(e.init.body)) as Body
+    if (body.event?.hook_event_name === 'Stop' && stopMs > 0) await clock.sleep(stopMs)
     const reply = body.op === 'follow' ? await daemon.follow(body.since ?? 0, body.wait ?? 0) : daemon.answer(body.event!)
     return { value: { status: 200, ok: true, headers: { 'content-type': 'application/json' }, text: JSON.stringify(reply) } }
   })
   on('session.id', () => ({ value: 's1' }))
   on('ui.status', ($, e) => { statuses.push(e.text); return { value: undefined } })
   on('ui.invalidate', () => ({ value: undefined }))
+  on('ui.toast', ($, e) => { toasts.push(e.text); return { value: undefined } })
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/repo' }))
   on('session.end', ($, e) => { daemon.isEnded = true; return { sessionId: e.sessionId } })
@@ -184,5 +188,5 @@ export function gatingProject(on: On, options: ProjectOptions = {}) {
   const setReport = (report: string) => { zanity.output = report; daemon.reportLater(zanity) }
   const setZigReport = (report: string) => { zig.output = report; daemon.reportLater(zig) }
   const repair = () => setReport(ZANITY_CLEAN)
-  return { clock, calls, prompts, statuses, events: daemon.events, setReport, setZigReport, repair }
+  return { clock, calls, prompts, statuses, toasts, events: daemon.events, setReport, setZigReport, repair }
 }

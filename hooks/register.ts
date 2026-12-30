@@ -157,6 +157,7 @@ async function stopRefusal($: EngineInterface, state: State): Promise<string | u
   if (state.epoch !== epoch) return undefined
   assert(state.cwd !== undefined, `the session still in epoch ${epoch} has the directory ${String(state.cwd)}; only ending it clears it`)
   const output = await answer($, state, await eventOf($, state, 'Stop'))
+  if (state.epoch !== epoch) return undefined
   if (output.overwatch !== undefined) show($, state, output.overwatch)
   return output.decision === 'block' ? output.reason ?? 'overwatch: relevant checks fail' : undefined
 }
