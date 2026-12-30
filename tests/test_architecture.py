@@ -11,7 +11,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 import unittest
 
 import paths
@@ -34,12 +33,22 @@ ENGINE_SCRIPT = re.compile(r"/engine/([\w-]+\.py)")
 ENGINE_FILES = re.compile(r"watchers\.json|\.overwatch\.json")
 # How the Neovim plugin starts a process, which it does only to ask daemon.py connect where the daemon answers.
 NVIM_PROCESS = re.compile(r"\bvim\.system\b|\bvim\.fn\.(?:jobstart|system)\b|\bvim\.uv\.spawn\b|\bio\.popen\b")
-# How much longer than a bare Python start a Codex hook may take to answer an event its warm daemon answers at once.
-# Measured on an M-series Mac: Python starts in 15ms and the hook answers in 35ms, against 90ms when the hook loaded
-# the engine itself.
-HOOK_BUDGET_SECONDS = 0.04
-# How many times each is timed. The fastest runs are compared, since other work on the machine only ever adds time.
-RUNS = 21
+# What makes a hook slow, as Python's audit events name it: starting a process and sleeping. One event connects once.
+CONNECT = "socket.connect"
+SLOW_EVENTS = {"os.exec", "os.fork", "os.forkpty", "os.posix_spawn", "os.system", "subprocess.Popen", "time.sleep"}
+# Runs the script it is given as Python would, then writes to stderr the modules the script loaded and the audit events
+# it raised. It imports nothing before the script ends, so the script is seen to load whatever it needs.
+OBSERVER = """
+import sys
+script, events, before = sys.argv[1], [], set(sys.modules)
+sys.addaudithook(lambda event, _: events.append(event))
+with open(script) as file:
+    code = compile(file.read(), script, "exec")
+exec(code, {"__name__": "__main__", "__file__": script})
+observed = {"modules": sorted(set(sys.modules) - before), "events": list(events)}
+import json
+print(json.dumps(observed), file=sys.stderr)
+"""
 
 
 def source(relative: str) -> str:
@@ -61,21 +70,27 @@ def imported(relative: str) -> set[str]:
     return names
 
 
-def fastest_seconds(commands: list[tuple[list[str], str]], env: dict[str, str]) -> list[float]:
-    """The shortest time each command, an argv and its stdin, takes to exit successfully, over RUNS runs in turn."""
-    assert commands and RUNS > 0, f"time at least one of {commands} at least once, not {RUNS} times"
-    fastest = [float("inf")] * len(commands)
-    for _ in range(RUNS):
-        for index, (argv, stdin) in enumerate(commands):
-            started = time.perf_counter()
-            subprocess.run(argv, input=stdin, env=env, capture_output=True, text=True, check=True, timeout=30)
-            fastest[index] = min(fastest[index], time.perf_counter() - started)
-    assert max(fastest) < float("inf"), f"a command of {commands} was never timed: {fastest}"
-    return fastest
+def loaded_by(names: set[str]) -> set[str]:
+    """Every module Python holds once it has imported names, those it loads to start among them."""
+    assert names and all(name.isidentifier() for name in names), f"loaded_by was given {names}; name top-level modules"
+    program = f"import {', '.join(sorted(names))}, sys; print(*sys.modules)"
+    result = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True, check=True, timeout=30)
+    modules = set(result.stdout.split())
+    assert names <= modules, f"importing {names} loaded only {modules}"
+    return modules
 
 
-def warm_codex_hook(test: unittest.TestCase) -> tuple[list[str], str, dict[str, str]]:
-    """The Codex hook's command, an unprotected PreToolUse event from a git project whose only watcher passes at once,
+def observed(script: str, stdin: str, env: dict[str, str]) -> tuple[set[str], list[str]]:
+    """The modules the Python script loads, and the audit events it raises in order, as it answers stdin."""
+    assert os.path.isfile(script), f"observed was given {script}; pass the path of a Python script"
+    result = subprocess.run([sys.executable, "-c", OBSERVER, script], input=stdin, env=env, capture_output=True, text=True, check=True, timeout=30)
+    seen = json.loads(result.stderr)
+    assert seen["events"], f"{script} raised no audit event, so nothing observed it"
+    return set(seen["modules"]), seen["events"]
+
+
+def warm_codex_hook(test: unittest.TestCase) -> tuple[str, str, dict[str, str]]:
+    """The Codex hook's script, an unprotected PreToolUse event from a git project whose only watcher passes at once,
     and the environment to run it in, once the hook has answered that event, so the project's daemon is running."""
     project, data = data_directory(test), data_directory(test)
     subprocess.run(["git", "init", "-q", str(project)], check=True)
@@ -84,8 +99,8 @@ def warm_codex_hook(test: unittest.TestCase) -> tuple[list[str], str, dict[str, 
         "failed": "FAIL", "watchers": {"zanity": {"enabled": False}, "git": {"enabled": False}}}))
     event = json.dumps({"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": str(project), "tool_name": "Read", "tool_input": {}})
     env = {**os.environ, "PLUGIN_DATA": str(data)}
-    hook = [sys.executable, str(paths.ROOT / "integrations" / "codex.py")]
-    answer = subprocess.run(hook, input=event, env=env, capture_output=True, text=True, check=True, timeout=30)
+    hook = str(paths.ROOT / "integrations" / "codex.py")
+    answer = subprocess.run([sys.executable, hook], input=event, env=env, capture_output=True, text=True, check=True, timeout=30)
     assert json.loads(answer.stdout) == {}, f"the hook answered an unprotected Read with {answer.stdout}; it should say nothing"
     assert any(data.glob("daemon-*.lock")), f"the hook started no daemon in {data}"
     return hook, event, env
@@ -122,10 +137,15 @@ class ArchitectureTests(unittest.TestCase):
         self.assertEqual(imported("integrations/codex.py") - {"__future__", "sys", "os"}, {"client"})
         self.assertLessEqual(imported("engine/client.py"), CLIENT_MODULES)
 
-    def test_the_codex_hook_answers_within_its_budget_of_a_bare_python_start(self) -> None:
-        hook, event, env = warm_codex_hook(self)
-        bare, answered = fastest_seconds([([sys.executable, "-c", "pass"], ""), (hook, event)], env)
-        self.assertLess(answered, bare + HOOK_BUDGET_SECONDS)
+    def test_the_codex_hook_loads_only_quick_modules_to_ask_a_warm_daemon(self) -> None:
+        modules, _ = observed(*warm_codex_hook(self))
+        self.assertIn("client", modules)
+        self.assertLessEqual(modules - {"client"}, loaded_by(CLIENT_MODULES - {"subprocess"}))
+
+    def test_the_codex_hook_asks_a_warm_daemon_once_without_waiting_or_starting_a_process(self) -> None:
+        _, events = observed(*warm_codex_hook(self))
+        self.assertEqual(events.count(CONNECT), 1)
+        self.assertEqual(SLOW_EVENTS & set(events), set())
 
 
 if __name__ == "__main__":
