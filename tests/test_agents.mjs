@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
@@ -34,10 +34,15 @@ const AGENTS = {
   opencode: {
     tool: "bash",
     call: command => ({ command, description: "run the command" }),
-    setup: ({ project, url, prompt }) => {
+    setup: ({ home, project, url, prompt, env }) => {
+      const version = spawnSync("opencode", ["--version"], { cwd: home, env, encoding: "utf8" }).stdout
+      const major = Number(/(\d+)\.\d+\.\d+/.exec(version)?.[1])
+      assert(major === 1 || major === 2, `opencode --version printed ${version}; the plugin supports OpenCode 1 and 2`)
+      // OpenCode 2 takes a package's directory under another name, and else runs its server on after the test.
+      const plugins = major === 1 ? { plugin: [`file://${join(ROOT, "integrations", "opencode.js")}`] } : { plugins: [resolve(ROOT)] }
       const provider = { npm: "@ai-sdk/openai-compatible", options: { baseURL: `${url}/v1`, apiKey: MOCK_KEY }, models: { mock: {} } }
-      writeFileSync(join(project, "opencode.json"), JSON.stringify({ plugin: [`file://${join(ROOT, "integrations", "opencode.js")}`], provider: { mock: provider }, model: "mock/mock", permission: { bash: "allow" } }))
-      return ["opencode", "run", prompt]
+      writeFileSync(join(project, "opencode.json"), JSON.stringify({ ...plugins, provider: { mock: provider }, model: "mock/mock", permission: { bash: "allow" } }))
+      return ["opencode", "run", ...(major === 1 ? [] : ["--standalone"]), prompt]
     },
   },
   codex: {
