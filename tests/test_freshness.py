@@ -10,7 +10,7 @@ from daemons import eventually
 
 
 class FreshnessTests(DaemonCase):
-    def event(self, name: str, tool: str = "") -> dict:
+    def answered(self, name: str, tool: str = "") -> dict:
         event = {"hook_event_name": name, "session_id": "fresh", "cwd": str(self.project), "tool_name": tool, "tool_input": {}}
         reply = daemon.ask(self.project, self.data, {"op": "event", "event": event})
         self.assertIn("output", reply)
@@ -33,12 +33,12 @@ print("RESULT:", value)
         self.override(argv=[], baseline=[sys.executable, "-c", source])
         self.save_input("PASS")
         self.serving(idle=15)
-        self.assertEqual(self.event("SessionStart"), {})
+        self.assertEqual(self.answered("SessionStart"), {})
 
     def test_stop_retries_a_standalone_suite_overtaken_by_an_edit(self) -> None:
         self.standalone()
         self.save_input("PENDING")
-        self.assertEqual(self.event("Stop").get("decision"), "block")
+        self.assertEqual(self.answered("Stop").get("decision"), "block")
 
     def test_publication_waits_when_no_standalone_result_is_current(self) -> None:
         source = """from pathlib import Path
@@ -49,11 +49,11 @@ print("RESULT: PASS")
         self.override(argv=[], baseline=[sys.executable, "-c", source],
                       gate={"protected_actions": [{"tool": "Publish"}]})
         self.serving(idle=15)
-        refusal = self.event("PreToolUse", "Publish")["hookSpecificOutput"]
+        refusal = self.answered("PreToolUse", "Publish")["hookSpecificOutput"]
         self.assertEqual(refusal["permissionDecision"], "deny")
         self.assertIn("changed during three checks", refusal["permissionDecisionReason"])
         self.assertIn("Changed during the last: input. If a check writes these itself, add them to .gitignore.", refusal["permissionDecisionReason"])
-        self.assertEqual(self.event("PreToolUse", "Read"), {})
+        self.assertEqual(self.answered("PreToolUse", "Read"), {})
 
     def test_stop_consumes_a_new_failure_without_an_edit(self) -> None:
         """A later publication guards Stop even if the follower delivers the previous pass afterwards."""
@@ -67,11 +67,11 @@ time.sleep(30)
 """
         self.override(argv=[sys.executable, "-c", source], settle=.1)
         self.serving(idle=15)
-        self.assertEqual(self.event("SessionStart"), {})
+        self.assertEqual(self.answered("SessionStart"), {})
         old = asking.latest(self.project, self.data, "settled")
         self.publish_failure()
         eventually(self.summaries, lambda lines: lines == ["RESULT: FAIL"])
-        self.assertEqual(self.event("Stop").get("decision"), "block")
+        self.assertEqual(self.answered("Stop").get("decision"), "block")
 
         event = engine.Event("PostToolUse", "fresh", str(self.project), "", {})
         self.assertEqual(engine.followed_output(event, self.data, old, self.project), {})
@@ -93,11 +93,11 @@ time.sleep(30)
         self.save_input("PASS")
         self.override(argv=[sys.executable, "-c", source], settle=.1)
         self.serving(idle=15)
-        self.assertEqual(self.event("SessionStart"), {})
+        self.assertEqual(self.answered("SessionStart"), {})
         old = asking.latest(self.project, self.data, "settled")
         self.save_input("FAIL")
         event = engine.Event("PostToolUse", "fresh", str(self.project), "", {})
         engine.followed_output(event, self.data, old, self.project)
-        self.assertEqual(self.event("Stop").get("decision"), "block")
+        self.assertEqual(self.answered("Stop").get("decision"), "block")
         self.save_input("PASS")
-        self.assertIsNone(self.event("Stop").get("decision"))
+        self.assertIsNone(self.answered("Stop").get("decision"))

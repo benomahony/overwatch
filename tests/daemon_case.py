@@ -95,3 +95,18 @@ class DaemonCase(unittest.TestCase):
 
     def settled(self) -> list[str]:
         return [report.summary for report in asking.latest(self.project, self.data, "settled")]
+
+    def let_it_pass(self) -> None:
+        """Tells the fixture watcher to print a passing build."""
+        self.fixed.touch()
+
+    def event(self, name: str, cwd: Path | None = None) -> dict[str, object]:
+        """A hook event of this name from session s1 in cwd, the project unless given, as a host sends it."""
+        event = {"hook_event_name": name, "session_id": "s1", "cwd": str(cwd or self.project)}
+        assert event["cwd"], f"event {name} has no cwd; give it the project's directory"
+        return event
+
+    def unreadable_override(self) -> None:
+        """Makes the project's .overwatch.json something no JSON reader can read, as a half-saved edit would."""
+        (self.project / ".overwatch.json").write_text("not json")
+        assert (self.project / ".overwatch.json").read_text() == "not json", "the override was not replaced"
