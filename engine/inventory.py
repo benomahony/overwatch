@@ -24,12 +24,21 @@ def inherited_failures(old: State, current: State) -> list[Report]:
     return failing
 
 
+def is_silent(report: Report, first: First) -> bool:
+    """Whether report says nothing of the failures first, its check's failing baseline, held: it could not finish, or it
+    failed without naming any when the baseline named some."""
+    assert first.failed, f"{report.name}'s baseline {first} passed; only a failing one has failures to inherit"
+    is_unnamed = report.failed and not report.failures and bool(first.failures)
+    silent = bool(report.environment) or TIMED_OUT in report.failures or is_unnamed
+    assert silent or not report.environment, f"{report.name} could not run ({report.environment}) but was taken to say what fails"
+    return silent
+
+
 def still_inherited(report: Report, first: First) -> tuple[str, ...]:
     """The failures first, the check's failing baseline, named that its latest report does not show fixed: all of them
     when the check could not finish, as it then says nothing of them, or failed without naming any."""
     assert first.failed, f"{report.name}'s baseline {first} passed; only a failing one has failures to inherit"
-    is_unknown = bool(report.environment) or TIMED_OUT in report.failures or (report.failed and not report.failures)
-    reported = frozenset(first.failures if is_unknown else report.failures)
+    reported = frozenset(first.failures if is_silent(report, first) else report.failures)
     kept = tuple(name for name in first.failures if name in reported)
     assert set(kept) <= set(first.failures), f"{report.name} inherited {kept}, not among its baseline's failures"
     return kept
