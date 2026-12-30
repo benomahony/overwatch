@@ -9,11 +9,11 @@ import json
 import re
 from pathlib import Path
 import os
-import signal
 import unittest
 from unittest.mock import patch
 
 from codex_hook import CodexHook, barrier_script, fixture_report, mkdir, read, tool_script, write
+from daemons import eventually, is_running
 from paths import ROOT
 import discovery
 import client
@@ -412,16 +412,6 @@ class CodexHookTests(CodexHook):
         log = context.split("Full output: `")[1].split("`")[0]
         self.assertEqual(read(Path(log)), output)
 
-    def still_runs(self, pid: int) -> bool:
-        """Whether process pid still runs; one that does is stopped when the test ends, so it outlives no test."""
-        assert pid > 0, f"still_runs was asked about process {pid}; pass a real process id"
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return False
-        self.addCleanup(os.kill, pid, signal.SIGKILL)
-        return True
-
     def test_a_check_past_its_timeout_reports_a_timeout_and_no_error(self) -> None:
         self.tool("cargo", "", 0)
         # The fake leaves a sleep of its own running in the background, as a suite's worker processes would.
@@ -433,7 +423,9 @@ class CodexHookTests(CodexHook):
         with patch.dict("os.environ", {"PATH": f"{self.bin}{os.pathsep}{os.defpath}"}):
             rust = next(watcher for watcher in engine.find_watchers(self.cwd) if watcher["name"] == "rust")
             [report] = running.run_checks(self.cwd, [rust])
-        self.assertFalse(self.still_runs(int(read(self.cwd / "sleep.pid"))), "the check's own background process outlived its timeout")
+        # A stopped process keeps its id until the system reaps it, a moment later, and far sooner than its sleep ends.
+        sleeper = int(read(self.cwd / "sleep.pid"))
+        self.assertFalse(eventually(lambda: is_running(sleeper), lambda running: not running))
         self.assertTrue((self.cwd / "fake-cargo-ran").exists(), "the check ran a cargo other than the test's fake")
         self.assertEqual((report.failed, report.failures, report.summary), (True, ("timeout",), "timed out after 2s"))
 
