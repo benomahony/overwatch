@@ -4,6 +4,7 @@
  * asking over the daemon's Unix socket. Follow requests are held unanswered, so each result reaches the session
  * through the hook events the contract names; engine/daemon.py's and the client's own tests cover following.
  */
+import { userInfo } from 'node:os'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { request } from 'node:http'
@@ -175,11 +176,12 @@ function lifecycle(project, session, seen, { fire, fireSettled, settled }) {
 
 /**
  * One Claude Code session in project, with its plugin registered afresh, as the contract's host drivers are; the
- * commands it runs, the daemon among them, run in env, which names their PATH and the daemon's PLUGIN_DATA.
+ * commands it runs, the daemon among them, run in env, which names their PATH and where
+ * the daemon keeps its state: OVERWATCH_DATA, or a HOME of the test's own.
  */
 export function claudeHost(project, session, env) {
   assert(project.startsWith('/'), `claudeHost was given ${project}; pass the project's absolute path`)
-  assert(typeof env?.PLUGIN_DATA === 'string', `claudeHost was given no PLUGIN_DATA; its daemon would keep its state in ~/.cache/overwatch`)
+  assert(typeof env?.OVERWATCH_DATA === 'string' || (typeof env?.HOME === 'string' && env.HOME !== userInfo().homedir), `claudeHost was given neither OVERWATCH_DATA nor a HOME of its own; its daemon would keep its state in the person's ~/.cache/overwatch`)
   const seen = { tools: [], completions: 0, prompts: [], messages: [], toasts: [], status: undefined, timers: [], asking: 0 }
   const chain = hookChain(engineOf(project, session, seen, env), seen)
   const host = { ...requests(project, seen, chain), ...lifecycle(project, session, seen, chain) }

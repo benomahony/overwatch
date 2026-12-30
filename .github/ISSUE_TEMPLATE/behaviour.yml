@@ -15,6 +15,7 @@ body:
       options:
         - A failure blocks finishing, not fixing
         - A stopped turn stays stopped until someone resumes it
+        - Each codebase's checks run once
         - Only new failures count
         - Passing checks release the gates
         - Projects choose how strict the gate is
@@ -43,6 +44,7 @@ body:
         - Retry limits
         - Runs on GitHub Actions
         - Sessions
+        - Shared daemon
         - A new feature
     validations:
       required: true

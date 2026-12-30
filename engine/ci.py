@@ -200,7 +200,7 @@ def reading_of(upstream: Upstream) -> str:
 def cache_path(upstream: Upstream) -> Path:
     """Where the last reading of upstream is kept, so a restarted checker answers at once without asking again."""
     digest = hashlib.sha256(f"{upstream.repository}\0{upstream.branch}".encode()).hexdigest()[:20]
-    path = Path(data_root(os.environ.get("PLUGIN_DATA"))) / f"ci-{digest}.cache"
+    path = Path(data_root(os.environ.get("OVERWATCH_DATA"))) / f"ci-{digest}.cache"
     assert path.is_absolute(), f"cache {path} is relative; keep it in the data directory"
     assert path.suffix != ".json", f"cache {path} looks like a session's state; give it another suffix"
     return path

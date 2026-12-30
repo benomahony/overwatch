@@ -460,7 +460,7 @@ def main() -> None:
     if arguments == ["follow"]:
         parent = os.getppid()
         assert parent > 1, f"engine.py follow has parent {parent}; run it from the host whose session it follows"
-        for output in follow(event_from(read_value()), Path(client.data_root(os.environ.get("PLUGIN_DATA"))), parent):
+        for output in follow(event_from(read_value()), Path(client.data_root(os.environ.get("OVERWATCH_DATA"))), parent):
             print(json.dumps(output), flush=True)
         return
     client.main()

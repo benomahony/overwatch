@@ -178,7 +178,7 @@ class CodexHook(unittest.TestCase):
         environment = {
             **os.environ,
             "PATH": f"{self.bin}{os.pathsep}{os.defpath}",
-            "PLUGIN_DATA": str(self.data),
+            "OVERWATCH_DATA": str(self.data),
         }
         started = time.monotonic()
         process = subprocess.run(

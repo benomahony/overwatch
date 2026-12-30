@@ -415,18 +415,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run or ask a project's overwatch daemon.")
     parser.add_argument("action", choices=("serve", "latest", "connect"))
     parser.add_argument("project", type=Path)
-    parser.add_argument("--data", default=None, help="the data directory; PLUGIN_DATA or ~/.cache/overwatch when left out")
+    parser.add_argument("--data", default=None, help="the data directory; OVERWATCH_DATA or ~/.cache/overwatch when left out")
     parser.add_argument("--idle", type=float, default=IDLE_SECONDS, help="seconds with no client before the daemon stops")
     args = parser.parse_args()
     assert args.action in ("serve", "latest", "connect"), f"argparse let through action {args.action!r}"
     if args.action == "connect":
         # Every problem is printed as the daemon replies with one, so the host that asked can tell the user.
         try:
-            print(json.dumps(project_link(args.project.resolve(), Path(data_root(args.data or os.environ.get("PLUGIN_DATA"))))))
+            print(json.dumps(project_link(args.project.resolve(), Path(data_root(args.data or os.environ.get("OVERWATCH_DATA"))))))
         except ConfigurationError as error:
             print(json.dumps({"error": str(error)}))
         return
-    root = Path(data_root(args.data or os.environ.get("PLUGIN_DATA")))
+    root = Path(data_root(args.data or os.environ.get("OVERWATCH_DATA")))
     project = args.project.resolve()
     if args.action == "serve":
         # Killing the daemon ends it as running out of clients does, stopping its watchers on the way out.

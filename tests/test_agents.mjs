@@ -1,13 +1,15 @@
 import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
 import { LLMock } from "@copilotkit/aimock"
+
+import { daemonPids, stopDaemons } from "./fixtures/daemons.mjs"
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url))
 const FAILURE = "failed after the latest change: fail"
@@ -129,7 +131,9 @@ for (const [name, agent] of Object.entries(AGENTS)) {
     await mock.start()
     try {
       const dir = project()
-      const home = mkdtempSync(join(tmpdir(), "overwatch-home-"))
+      // Under /tmp, since the daemon listens on a Unix socket in the home directory, whose path is limited to about a hundred bytes.
+      const home = realpathSync(mkdtempSync(join("/tmp", "ow-home-")))
+      const data = join(home, ".cache", "overwatch")
       const env = { PATH: process.env.PATH, HOME: home, CODEX_HOME: join(home, ".codex"), MOCK_API_KEY: MOCK_KEY }
       const argv = agent.setup({ home, project: dir, url: mock.url, prompt: "break the check", env })
       const { code, output } = await run(argv, dir, env)
@@ -140,6 +144,10 @@ for (const [name, agent] of Object.entries(AGENTS)) {
       assert(reported >= 0, `no request to the model carried overwatch's failure; ${name} printed:\n${output.slice(-3000)}`)
       assert(fixed > reported, `the model fixed the check at request ${fixed}, not after overwatch reported it at ${reported}`)
       assert.equal(readFileSync(join(dir, "result"), "utf8"), "pass\n")
+      assert.equal(daemonPids(data).length, 1, `${name} did not use the one daemon every client finds in ${data}`)
+      const elsewhere = readdirSync(home, { recursive: true }).filter(file => /daemon-.*\.lock$/.test(file) && !join(home, file).startsWith(data))
+      assert.deepEqual(elsewhere, [], `${name} started a daemon no other client finds`)
+      await stopDaemons(data)
     } finally {
       await mock.stop()
     }

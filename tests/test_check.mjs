@@ -28,11 +28,11 @@ function project(t) {
     name: "fixture", baseline: ["python3", "-c", suite], summary: "^RESULT:.*$", failed: "FAIL",
     watchers: { zanity: { enabled: false }, git: { enabled: false } },
   }))
-  const saved = process.env.PLUGIN_DATA
-  process.env.PLUGIN_DATA = data
+  const saved = process.env.OVERWATCH_DATA
+  process.env.OVERWATCH_DATA = data
   t.after(async () => {
-    if (saved === undefined) delete process.env.PLUGIN_DATA
-    else process.env.PLUGIN_DATA = saved
+    if (saved === undefined) delete process.env.OVERWATCH_DATA
+    else process.env.OVERWATCH_DATA = saved
     if (readdirSync(data).some(name => name.endsWith(".lock"))) await stopDaemons(data)
     rmSync(root, { recursive: true, force: true })
   })
@@ -94,7 +94,7 @@ test("a check given its own data directory and environment starts its daemon wit
   assert.equal(output.systemMessage, undefined)
   assert.equal(suiteSaw(injected), "given", "the daemon's suite ran without the environment the check was given")
   assert(daemonPid(own) > 0, `no daemon holds a lock in the data directory ${own} the check was given`)
-  assert.deepEqual(readdirSync(data), [], `the daemon used PLUGIN_DATA ${data} instead of the data directory it was given`)
+  assert.deepEqual(readdirSync(data), [], `the daemon used OVERWATCH_DATA ${data} instead of the data directory it was given`)
 })
 
 test("an event from outside any git repository gets no answer and starts no daemon", async t => {

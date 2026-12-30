@@ -90,6 +90,16 @@ SCENARIOS = (
     .when("A workflow fails on that commit and the session tries to finish", codex=World.ci_run_fails)
     .then("Completion is refused, naming the workflow, job and run address, until the session commits a fix", codex=World.ci_failure_guards),
 
+    Scenario("Every client in a codebase shares one daemon", "Each codebase's checks run once", "Shared daemon", ("daemon", "clients"))
+    .given("An editor is connected to the daemon running the project's checks", codex=World.sharing_client)
+    .when("A session starts in a directory inside the project", codex=World.sharing_joins)
+    .then("The same daemon answers it with the latest result, and each check has started once", codex=World.sharing_same_daemon),
+
+    Scenario("Another worktree has a daemon of its own", "Each codebase's checks run once", "Shared daemon", ("daemon", "worktrees"))
+    .given("An editor is connected to the daemon running the project's checks", codex=World.sharing_client)
+    .when("A session starts in another worktree of the repository", codex=World.sharing_joins_worktree)
+    .then("The worktree's files are checked by a second daemon", codex=World.sharing_own_daemon),
+
     Scenario("Successful checks release the failure gate", "Passing checks release the gates", "Release", ("recovery",))
     .given("A previously passing check now reports 29 warnings", codex=World.new_warnings)
     .when("The repaired code passes its check", codex=World.report_success)

@@ -25,7 +25,7 @@ end
 
 --- A new project and data directory under a short temporary path, since a Unix socket's path is limited to about a
 --- hundred bytes. override is its .overwatch.json; is_git makes it a git repository. PATH holds only the fake
---- commands, python3 and the system's, and PLUGIN_DATA names the data directory, for the client and its daemon.
+--- commands, python3 and the system's, and OVERWATCH_DATA names the data directory, for the client and its daemon.
 function M.new(override, is_git)
   assert(type(override) == 'table', ('new was given override %s'):format(vim.inspect(override)))
   local root = vim.trim(vim.fn.system({ 'mktemp', '-d', '/tmp/ownvim.XXXXXX' }))
@@ -37,8 +37,8 @@ function M.new(override, is_git)
   vim.uv.fs_symlink(python, project.bin .. '/python3')
   command(project.bin, 'zig', root .. '/zig')
   command(project.bin, 'zanity', root .. '/zanity')
-  project.saved = { PATH = vim.env.PATH, PLUGIN_DATA = vim.env.PLUGIN_DATA }
-  vim.env.PATH, vim.env.PLUGIN_DATA = project.bin .. ':/usr/bin:/bin', project.data
+  project.saved = { PATH = vim.env.PATH, OVERWATCH_DATA = vim.env.OVERWATCH_DATA }
+  vim.env.PATH, vim.env.OVERWATCH_DATA = project.bin .. ':/usr/bin:/bin', project.data
   assert(vim.fn.isdirectory(project.dir) == 1, ('the project %s was not made'):format(project.dir))
   return setmetatable(project, { __index = M })
 end
@@ -103,10 +103,10 @@ function M:stop_daemon()
   assert(gone, ('the daemon %d for %s kept its socket'):format(pid, self.dir))
 end
 
---- Stops the daemon if one runs, puts PATH and PLUGIN_DATA back, and removes the project.
+--- Stops the daemon if one runs, puts PATH and OVERWATCH_DATA back, and removes the project.
 function M:remove()
   if self:daemon_pid() and #vim.fn.glob(self.data .. '/daemon-*.sock', false, true) > 0 then self:stop_daemon() end
-  vim.env.PATH, vim.env.PLUGIN_DATA = self.saved.PATH, self.saved.PLUGIN_DATA
+  vim.env.PATH, vim.env.OVERWATCH_DATA = self.saved.PATH, self.saved.OVERWATCH_DATA
   vim.fn.delete(self.root, 'rf')
   assert(vim.fn.isdirectory(self.root) == 0, ('%s was not removed'):format(self.root))
 end

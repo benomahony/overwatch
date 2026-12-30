@@ -14,6 +14,7 @@ from paths import ROOT
 
 from .ci_steps import CiSteps
 from .claude_steps import ClaudeSteps
+from .sharing_steps import SharingSteps
 
 
 def zanity_run(warnings: int) -> str:
@@ -27,7 +28,7 @@ def zanity_run(warnings: int) -> str:
     return json.dumps({"findings": findings, "totals": totals}, separators=(",", ":")) + "\n"
 
 
-class AcceptanceWorld(ClaudeSteps, CiSteps, unittest.TestCase):
+class AcceptanceWorld(ClaudeSteps, CiSteps, SharingSteps, unittest.TestCase):
     def setUp(self) -> None:
         """An isolated git project with one Python file, a gate protecting git push and Publish, and a passing fake zanity."""
         # Under /tmp, since the Codex hook's daemon listens on a Unix socket in the data directory, whose path is
@@ -86,7 +87,7 @@ class AcceptanceWorld(ClaudeSteps, CiSteps, unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(ROOT / "integrations" / "codex.py")],
             input=json.dumps(payload), text=True, capture_output=True, check=True,
-            env={**os.environ, "PATH": f"{self.bin}:/usr/bin:/bin", "PLUGIN_DATA": str(self.data)},
+            env={**os.environ, "PATH": f"{self.bin}:/usr/bin:/bin", "OVERWATCH_DATA": str(self.data)},
             timeout=5,
         )
         output = json.loads(result.stdout)

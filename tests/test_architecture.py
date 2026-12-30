@@ -98,7 +98,7 @@ def warm_codex_hook(test: unittest.TestCase) -> tuple[str, str, dict[str, str]]:
         "name": "fixture", "baseline": [sys.executable, "-c", "print('RESULT: PASS')"], "summary": "^RESULT:.*$",
         "failed": "FAIL", "watchers": {"zanity": {"enabled": False}, "git": {"enabled": False}}}))
     event = json.dumps({"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": str(project), "tool_name": "Read", "tool_input": {}})
-    env = {**os.environ, "PLUGIN_DATA": str(data)}
+    env = {**os.environ, "OVERWATCH_DATA": str(data)}
     hook = str(paths.ROOT / "integrations" / "codex.py")
     answer = subprocess.run([sys.executable, hook], input=event, env=env, capture_output=True, text=True, check=True, timeout=30)
     assert json.loads(answer.stdout) == {}, f"the hook answered an unprotected Read with {answer.stdout}; it should say nothing"

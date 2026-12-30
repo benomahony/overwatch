@@ -53,16 +53,17 @@ def is_closed_to_other_users(path: str | os.PathLike[str]) -> bool:
 
 def data_root(given: str | None) -> str:
     """The directory overwatch keeps session state and daemon sockets in, resolved and made when missing: given, the
-    PLUGIN_DATA the agent host passes the hook, else ~/.cache/overwatch. A directory another user owns or can write is
-    refused, so no one else can plant a socket or read the state, and a relative one, so state never lands relative
-    to wherever the hook was started."""
+    OVERWATCH_DATA of the environment, else ~/.cache/overwatch. A project's daemon is found by this directory, so every
+    host uses the same one, whatever directory of its own it offers a plugin, as Codex does in PLUGIN_DATA. A directory
+    another user owns or can write is refused, so no one else can plant a socket or read the state, and a relative one,
+    so state never lands relative to wherever the hook was started."""
     if given and not os.path.isabs(given):
-        raise ConfigurationError(f"PLUGIN_DATA is {given!r}, not an absolute path; set it to the plugin's data directory")
+        raise ConfigurationError(f"OVERWATCH_DATA is {given!r}, not an absolute path; give the directory every host is to share, or unset it")
     chosen = given or os.path.join(os.path.expanduser("~"), ".cache", "overwatch")
     os.makedirs(chosen, mode=0o700, exist_ok=True)
     root = os.path.realpath(chosen)
     if not is_private(root):
-        raise ConfigurationError(f"data directory {root} is owned or writable by another user; set PLUGIN_DATA to a directory only you can write")
+        raise ConfigurationError(f"data directory {root} is owned or writable by another user; set OVERWATCH_DATA to a directory only you can write")
     assert os.path.isabs(root) and os.path.isdir(root), f"data root {root} is not an absolute directory"
     assert root == os.path.realpath(root), f"data root {root} still holds a link or a parent step; resolve it"
     return root
@@ -269,7 +270,7 @@ def main() -> None:
             value = json.load(sys.stdin)
         except json.JSONDecodeError as error:
             raise ConfigurationError(f"could not read the hook event: {error}; send one JSON object on stdin") from error
-        output = answer(value, data_root(os.environ.get("PLUGIN_DATA")))
+        output = answer(value, data_root(os.environ.get("OVERWATCH_DATA")))
     except (ConfigurationError, OSError, ValueError, TypeError, KeyError) as problem:
         output = told(problem)
     line = json.dumps(output)

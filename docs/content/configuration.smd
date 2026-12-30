@@ -168,3 +168,11 @@ After interruption, automatic wakeups wait until another turn starts.
 Protected tools remain guarded.
 OpenCode and Pi use their before-tool hooks for protected actions.
 Reload the plugin after updating hook definitions; Codex may require renewed hook trust.
+
+# [One daemon for each codebase]($heading.id('one-daemon-for-each-codebase'))
+
+Every client in a project, whether Claude Code, Codex, OpenCode, Pi or Neovim, uses the same daemon, so each check runs once and they all see the same result.
+A Git worktree has files of its own, so it has a daemon of its own.
+
+The daemons keep their sockets and each session's state in `~/.cache/overwatch`.
+To keep them elsewhere, set `OVERWATCH_DATA` to an absolute path in the environment of every client; one without it uses a daemon of its own.

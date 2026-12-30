@@ -67,7 +67,7 @@ function contractFiles(t, trace) {
   writeFileSync(join(bin, 'zig'), `#!/bin/sh\nif [ -e ${held} ]; then touch ${began}; i=0; while [ ! -e ${released} ] && [ "$i" -lt 500 ]; do sleep 0.01; i=$((i+1)); done; fi\ncat ${shellPath(join(root, 'primary'))}\n`, { mode: 0o755 })
   writeFileSync(join(bin, 'zanity'), `#!/bin/sh\ncat ${shellPath(join(root, 'secondary'))}\n`, { mode: 0o755 })
   // Each contract's commands and daemon get its fakes and data directory by injection, never this process's, so contracts run side by side.
-  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, PLUGIN_DATA: data }
+  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, OVERWATCH_DATA: data }
   let version = 0
   assert(project !== data, `contract state ${data} must be outside project ${project}`)
   return {

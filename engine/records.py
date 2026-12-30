@@ -15,7 +15,7 @@ from pathlib import Path
 # What a StateError adds: what happens next, and what to do when it keeps happening.
 # The failure a check that outlived its deadline reports, which is always new and never a baseline, as in the model.
 TIMED_OUT = "timeout"
-REBUILT = "; the session starts afresh and reruns its checks, and if this repeats, delete the state files under PLUGIN_DATA"
+REBUILT = "; the session starts afresh and reruns its checks, and if this repeats, delete the state files under OVERWATCH_DATA"
 
 
 class StateError(ValueError):

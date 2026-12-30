@@ -50,7 +50,7 @@ class FollowTests(unittest.TestCase):
     def start_follower(self) -> subprocess.Popen[str]:
         """engine.py follow for the session, given its event on stdin as a shim gives it, stopped when the test ends."""
         follower = subprocess.Popen([sys.executable, str(ENGINE), "follow"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    text=True, env={**os.environ, "PLUGIN_DATA": str(self.data), "PATH": "/usr/bin:/bin"})
+                                    text=True, env={**os.environ, "OVERWATCH_DATA": str(self.data), "PATH": "/usr/bin:/bin"})
         assert follower.stdin is not None and follower.stdout is not None, "follow started without its pipes"
         follower.stdin.write(json.dumps(self.event))
         follower.stdin.close()
@@ -120,7 +120,7 @@ class FollowTests(unittest.TestCase):
         # The shell stays a few seconds, so follow starts as its child and is following when the shell exits.
         script = f"echo '{json.dumps(self.event)}' | '{sys.executable}' '{ENGINE}' follow & echo $!; sleep 3"
         shell = subprocess.Popen(["sh", "-c", script], stdout=subprocess.PIPE, text=True,
-                                 env={**os.environ, "PLUGIN_DATA": str(self.data), "PATH": "/usr/bin:/bin"})
+                                 env={**os.environ, "OVERWATCH_DATA": str(self.data), "PATH": "/usr/bin:/bin"})
         assert shell.stdout is not None, "the shell started without its output pipe"
         self.addCleanup(shell.stdout.close)
         self.addCleanup(stop_daemons, self.data)

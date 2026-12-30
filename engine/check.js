@@ -175,14 +175,14 @@ async function checkIn(where, payload, timeout) {
 }
 
 /**
- * The checker as an agent host runs it, with the daemon's data directory from the PLUGIN_DATA the host passes and
- * the host's own environment, each read when the event comes. Private to this module, which calls it only through
+ * The checker as an agent host runs it, with the daemon's data directory from OVERWATCH_DATA, and the host's
+ * own environment, each read when the event comes. Private to this module, which calls it only through
  * serialChecker.
  */
 function runCheck(payload, timeout = TIMEOUT_MS) {
   assert(payload !== undefined, "runCheck was given no event; pass the harness event")
   assert(process.env !== null && typeof process.env === "object", `process.env is ${String(process.env)}, not an object; the daemon starts with this process's environment`)
-  return checkIn({ data: process.env.PLUGIN_DATA, env: process.env }, payload, timeout)
+  return checkIn({ data: process.env.OVERWATCH_DATA, env: process.env }, payload, timeout)
 }
 
 /**

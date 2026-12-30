@@ -44,7 +44,7 @@ def in_data(path: Path, root: Path) -> Path:
     """path resolved, or ConfigurationError when it lies outside root, the only place overwatch keeps state."""
     resolved = path.resolve()
     if not resolved.is_relative_to(root):
-        raise ConfigurationError(f"state file {path} is outside {root}; set PLUGIN_DATA to the directory that holds it")
+        raise ConfigurationError(f"state file {path} is outside {root}; set OVERWATCH_DATA to the directory that holds it")
     assert resolved.is_absolute() and ".." not in resolved.parts, f"state file {resolved} is not a plain absolute path"
     assert resolved.is_relative_to(root), f"state file {resolved} escaped {root}"
     return resolved

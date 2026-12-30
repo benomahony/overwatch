@@ -40,7 +40,7 @@ class ReadingTests(unittest.TestCase):
 
     def read(self, interval: str = "60") -> list[str]:
         """The lines of the first reading the checker prints, which its summary line ends; the checker is then stopped."""
-        env = {**os.environ, "PATH": f"{self.github.bin}:{os.environ['PATH']}", "PLUGIN_DATA": str(self.data), "OVERWATCH_CI_INTERVAL": interval}
+        env = {**os.environ, "PATH": f"{self.github.bin}:{os.environ['PATH']}", "OVERWATCH_DATA": str(self.data), "OVERWATCH_CI_INTERVAL": interval}
         lines: list[str] = []
         with subprocess.Popen([sys.executable, str(CHECKER)], cwd=self.project, env=env, stdout=subprocess.PIPE, text=True) as checker:
             assert checker.stdout is not None, "the checker was started with no pipe to read"
@@ -151,7 +151,7 @@ class SessionTests(unittest.TestCase):
         """The daemon's answer to one of the session's events."""
         event = {"hook_event_name": name, "session_id": "s", "cwd": str(self.project), "tool_name": tool,
                  "tool_input": {"command": command}, "integration": "test"}
-        env = {**os.environ, "PATH": f"{self.github.bin}:{os.environ['PATH']}", "PLUGIN_DATA": str(self.data)}
+        env = {**os.environ, "PATH": f"{self.github.bin}:{os.environ['PATH']}", "OVERWATCH_DATA": str(self.data)}
         ran = subprocess.run([sys.executable, str(paths.ROOT / "integrations" / "codex.py")], input=json.dumps(event), env=env,
                              capture_output=True, text=True, check=True, timeout=30)
         output = json.loads(ran.stdout)
