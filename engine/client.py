@@ -161,17 +161,32 @@ def terminated(pid: int) -> bool:
     return True
 
 
-def retire(project: str | os.PathLike[str], root: str | os.PathLike[str]) -> None:
-    """Stops project's daemon, as SIGTERM stops it after its watchers, and waits until its process has let go of its
-    lock, so the next ask starts a daemon of this engine's."""
+def lock_holder(project: str | os.PathLike[str], root: str | os.PathLike[str]) -> str:
+    """The process id project's daemon wrote in its lock, as text: the last daemon's when none runs now, and nothing
+    before the first, or in the moment one takes to write its own."""
+    lock = socket_path(project, root).removesuffix(".sock") + ".lock"
+    assert lock.endswith(".lock") and lock.startswith(os.fspath(root)), f"the daemon's lock for {project} is {lock}; keep it beside its socket in {root}"
+    try:
+        with open(lock, encoding="utf-8") as file:
+            holder = file.read(32).strip()
+    except FileNotFoundError:
+        holder = ""
+    assert holder == "" or holder.isdecimal(), f"{lock} names {holder!r}, not the process id a daemon writes there"
+    return holder
+
+
+def retire(project: str | os.PathLike[str], root: str | os.PathLike[str], outdated: str) -> None:
+    """Stops project's daemon while it is still the process outdated, as SIGTERM stops it after its watchers, and waits
+    until that process has let go of the lock, so the next ask starts a daemon of this engine's. Another client may
+    have replaced it already, and its replacement is left alone, as spec/Daemon.tla's Signal and Replaced say."""
     path = socket_path(project, root)
     lock = path.removesuffix(".sock") + ".lock"
-    assert lock.endswith(".lock") and lock.startswith(os.fspath(root)), f"the daemon's lock for {project} is {lock}; keep it beside its socket in {root}"
+    assert outdated == "" or outdated.isdecimal(), f"retire was given process {outdated!r}; pass what lock_holder returned"
+    if lock_holder(project, root) != outdated:
+        return
     descriptor = os.open(lock, os.O_RDWR)
     try:
-        holder = os.read(descriptor, 32).decode().strip()
-        assert holder == "" or holder.isdecimal(), f"{lock} names {holder!r}, not the process id a daemon writes there"
-        signalled = holder.isdecimal() and terminated(int(holder))
+        signalled = outdated != "" and terminated(int(outdated))
         for _ in range(int(START_SECONDS / TICK_SECONDS) + 1):
             if try_exclusive(descriptor):
                 # No daemon runs while this holds the lock, so a socket one left behind answers no one.
@@ -179,44 +194,65 @@ def retire(project: str | os.PathLike[str], root: str | os.PathLike[str]) -> Non
                     os.unlink(path)
                 assert not os.path.exists(path), f"{path} outlived the daemon that listened on it"
                 return
+            if lock_holder(project, root) != outdated:
+                return
             time.sleep(TICK_SECONDS)
     finally:
         os.close(descriptor)
-    raise ConfigurationError(f"the older overwatch daemon in {lock}, process {holder or 'unnamed'}, still held its lock {START_SECONDS:.0f}s after "
+    raise ConfigurationError(f"the older overwatch daemon in {lock}, process {outdated or 'unnamed'}, still held its lock {START_SECONDS:.0f}s after "
                              f"{'SIGTERM' if signalled else 'it was found'}; stop it to let this release's daemon start")
 
 
-def start(project: str | os.PathLike[str], root: str | os.PathLike[str]) -> None:
+def start(project: str | os.PathLike[str], root: str | os.PathLike[str]) -> int:
     """Starts a daemon for project in a session of its own, with this Python and environment, so it outlives the
-    hook that started it, which does not wait for it."""
+    hook that started it, which does not wait for it, and returns its process id."""
     assert os.path.isdir(project) and os.path.isdir(root), f"cannot start a daemon for {project} with data in {root}; both must be directories"
     argv = [sys.executable, DAEMON, "serve", os.fspath(project), "--data", os.fspath(root)]
     silenced = [(os.POSIX_SPAWN_OPEN, descriptor, os.devnull, os.O_RDWR, 0) for descriptor in (0, 1, 2)]
     pid = os.posix_spawn(sys.executable, argv, os.environ, file_actions=silenced, setsid=True)
     assert pid > 0, f"starting {argv} gave no process"
+    return pid
+
+
+def has_exited(pid: int) -> bool:
+    """Whether the daemon this process started as pid has exited, as one does that finds another holding its lock."""
+    assert pid > 0, f"has_exited was asked about process {pid}; pass the id start returned"
+    try:
+        found, _ = os.waitpid(pid, os.WNOHANG)
+    except ChildProcessError:
+        # Something else in this process reaped it, which only an exited one allows.
+        return True
+    assert found in (0, pid), f"waiting for daemon {pid} gave process {found}"
+    return found == pid
 
 
 def ask(project: str | os.PathLike[str], root: str | os.PathLike[str], request: dict[str, object]) -> dict[str, object]:
-    """Sends request to project's daemon, starting one when none answers, and returns its reply. A daemon of an older
-    engine answers this request, which it may already have acted on, and is then stopped, so the next ask starts one
-    of this engine's."""
+    """Sends request to project's daemon, starting one when none answers, and returns its reply. One started while the
+    last daemon still stops finds the lock held and exits, so another is started until one answers. A daemon of an
+    older engine answers this request, which it may already have acted on, and is then stopped, so the next ask starts
+    one of this engine's. spec/Daemon.tla models these steps."""
     assert isinstance(request, dict) and "op" in request, f"request {request!r} names no op; ask for one"
     path = socket_path(project, root)
-    started = False
+    started: int | None = None
     for _ in range(int(START_SECONDS / TICK_SECONDS) + 1):
+        # The process that holds the lock both before the request and after its reply is the one that answered.
+        holder = lock_holder(project, root)
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
                 client.connect(path)
                 client.sendall(json.dumps(request).encode() + b"\n")
-                reply = json.loads(client.makefile("rb").readline())
+                line = client.makefile("rb").readline()
+            if not line:
+                # A daemon that stops closes the connections it has not answered.
+                raise ConnectionResetError(f"the daemon at {path} closed the connection without a reply")
+            reply = json.loads(line)
             assert isinstance(reply, dict), f"the daemon at {path} replied {reply!r}, not an object"
             if is_outdated(reply):
-                retire(project, root)
+                retire(project, root, holder)
             return reply
-        except (FileNotFoundError, ConnectionRefusedError):
-            if not started:
-                start(project, root)
-                started = True
+        except (FileNotFoundError, ConnectionError):
+            if started is None or has_exited(started):
+                started = start(project, root)
             time.sleep(TICK_SECONDS)
     raise ConfigurationError(f"no overwatch daemon answered at {path} within {START_SECONDS:.0f}s; run {DAEMON} serve {project} to see why")
 

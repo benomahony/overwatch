@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -60,6 +61,19 @@ class DaemonCase(unittest.TestCase):
         """The process id the project's daemon wrote into the lock it holds."""
         lock = Path(client.socket_path(self.project, self.data)).with_suffix(".lock")
         return int(eventually(lambda: lock.read_text().strip() if lock.exists() else "", bool))
+
+    def refuses_connections(self) -> bool:
+        """Whether nothing listens at the project's socket, as while its daemon stops."""
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+            refused = probe.connect_ex(client.socket_path(self.project, self.data)) != 0
+        assert probe.fileno() == -1, "the probe's socket was left open"
+        return refused
+
+    def remove_socket(self) -> None:
+        """Removes the project's socket, as a daemon does while it stops."""
+        path = Path(client.socket_path(self.project, self.data))
+        path.unlink()
+        assert not path.exists(), f"{path} is still there"
 
     def connect(self, cwd: Path, data: str | None = None) -> str:
         """What daemon.py connect prints for cwd, with data as its data directory, the test's unless given."""

@@ -19,7 +19,9 @@ from daemon_case import DaemonCase
 from daemons import eventually, stop_daemons
 
 
-class ReleaseTests(DaemonCase):
+class ReleaseCase(DaemonCase):
+    """The fixture project, and daemons of other releases to serve it. It has no test of its own."""
+
     def release_of(self, version: str) -> Path:
         """A copy of this engine as release version installs it: its engine, its watchers.json and a package.json
         giving version, so its daemon says it runs that release."""
@@ -42,6 +44,8 @@ class ReleaseTests(DaemonCase):
         assert self.daemon_pid() == server.pid, f"the project's lock names {self.daemon_pid()}, not {release.name}'s daemon {server.pid}"
         return server.pid
 
+
+class ReleaseTests(ReleaseCase):
     def test_connecting_from_a_newer_release_replaces_an_older_releases_daemon(self) -> None:
         self.addCleanup(stop_daemons, self.data)
         older = self.serving_release(self.release_of("0.0.1"))
